@@ -1795,7 +1795,7 @@ async function submitOrder(){
     submitting=false; btn.disabled=false; btn.textContent="✓ تأكيد الطلب";
     e.textContent="تعذر إرسال الطلب، تحقق من الإنترنت وأعد المحاولة، أو اطلب على واتساب."; return;
   }
-  createReferral(id,ref,t,items);
+  createReferral(id,ref,t,items,custTag(name,phone,zone));
   lsSet("rayan_buyer",{name:name,cc:cc,phone:ph,zone:zone,area:area,landmark:landmark});
   lastOrder={id:id,phone:ph,order:order}; lsSet("rayan_last_order",{id:id,phone:ph});
   try{ notifyAdmin("🛒 طلب جديد "+id+"\n"+items.map(function(i){return "• "+i.name+" × "+i.qty;}).join("\n")+"\nالإجمالي: "+(t.onReq?"يُحدد":money(total))+(d.state==="later"?" + التوصيل":"")+"\nالزبون: "+name+" - "+phone+"\nالموقع: "+order.buyerAddress+(map?"\n"+map:"")+"\nالدفع: "+(payMode==="cod"?"عند الاستلام":"بنكك")+(ref?"\n🤝 عن طريق مسوّق":"")); }catch(x){}
@@ -2420,10 +2420,12 @@ function logRefContact(){
     });
   }catch(e){}
 }
-function createReferral(orderId,ref,t,items){
+// تعريف مختصر للزبون يراه المسوّق: الاسم الأول + المنطقة + آخر 3 أرقام من الهاتف (قرار المالك 30 نوفمبر 2026)
+function custTag(name,phone,zone){ var f=String(name||"").trim().split(/\s+/)[0]||"", d=String(phone||"").replace(/\D/g,""); return {cust:f.slice(0,30),ph3:d.length>=3?d.slice(-3):"",zone:String(zone||"").slice(0,40)}; }
+function createReferral(orderId,ref,t,items,ct){
   if(!ref||!ref.mid) return;
   setDoc(doc(db,"referrals",orderId),{id:orderId,code:ref.code,mid:ref.mid,subtotal:t.sub,commission:Math.min(Math.round(t.sub*0.08),linesComm(t.lines.map(function(l){return {p:l.p,price:l.p.priceOnRequest?0:priceOf(l.p),qty:l.qty};}))),
-    items:items.map(function(i){return {name:i.name,qty:i.qty};}),priceOnRequest:!!t.onReq,status:"pending",orderStatus:"new",createdAt:Date.now()}).catch(function(){});
+    items:items.map(function(i){return {name:i.name,qty:i.qty};}),priceOnRequest:!!t.onReq,status:"pending",orderStatus:"new",cust:(ct&&ct.cust)||"",ph3:(ct&&ct.ph3)||"",zone:(ct&&ct.zone)||"",createdAt:Date.now()}).catch(function(){});
 }
 
 // ── الانضمام ──
@@ -2457,7 +2459,7 @@ async function submitJoin(){
 }
 
 // ── دخول المسوّق وصفحته ──
-var meMk=null, myRefs=[], myStats={clicks:0}, myPays=[], myContacts=0, mkUnsub=[], mkWant=false;
+var meMk=null, myRefs=[], myStats={clicks:0}, myPays=[], myContacts=0, myContactsL=[], mkUnsub=[], mkWant=false, mkCFk="all", mkSeenBase=null;
 const ORD_STAGE={new:"🆕 طلب جديد",confirmed:"✓ تم تأكيد الطلب",shipping:"🚚 في الطريق للزبون",delivered:"✅ تم التسليم",cancelled:"✕ ملغي"};
 function openMLogin(){ document.getElementById("ml-err").textContent=""; if(auth.currentUser && /^mkt-/i.test(auth.currentUser.email||"")){ openMDash(); return; } if(isOpen("pg-join")) swapPage("pg-join","pg-mlogin"); else openPage("pg-mlogin"); }
 async function mLogin(){
@@ -2476,15 +2478,61 @@ function startMk(uid){
     if(meMk && meMk.code && mkUnsub.length<3){
       mkUnsub.push(onSnapshot(query(collection(db,"referrals"),where("mid","==",uid)),function(sn){ myRefs=sn.docs.map(function(d){return d.data();}).sort(function(a,b){return (b.createdAt||0)-(a.createdAt||0);}); renderMDash(); },function(){}));
       mkUnsub.push(onSnapshot(doc(db,"refStats",meMk.code),function(sn){ myStats=sn.exists()?(sn.data()||{}):{clicks:0}; renderMDash(); },function(){}));
-      mkUnsub.push(onSnapshot(query(collection(db,"refContacts"),where("mid","==",uid)),function(sn){ myContacts=sn.docs.length; renderMDash(); },function(){}));
+      mkUnsub.push(onSnapshot(query(collection(db,"refContacts"),where("mid","==",uid)),function(sn){ myContactsL=sn.docs.map(function(d){return d.data();}); myContacts=myContactsL.length; renderMDash(); },function(){}));
       mkUnsub.push(onSnapshot(query(collection(db,"payouts"),where("mid","==",uid)),function(sn){ myPays=sn.docs.map(function(d){return d.data();}).sort(function(a,b){return (b.paidAt||0)-(a.paidAt||0);}); renderMDash(); },function(){}));
     }
     renderMDash();
   },function(){ meMk=null; renderMDash(); }));
 }
-function stopMk(){ mkUnsub.forEach(function(f){try{f();}catch(e){}}); mkUnsub=[]; meMk=null; myRefs=[]; myPays=[]; myStats={clicks:0}; myContacts=0; }
+function stopMk(){ mkUnsub.forEach(function(f){try{f();}catch(e){}}); mkUnsub=[]; meMk=null; myRefs=[]; myPays=[]; myStats={clicks:0}; myContacts=0; myContactsL=[]; mkSeenBase=null; }
 function openMDash(){ if(isOpen("pg-mlogin")) swapPage("pg-mlogin","pg-mdash"); else if(!isOpen("pg-mdash")) openPage("pg-mdash"); renderMDash(); }
 function mLogout(){ stopMk(); signOut(auth).catch(function(){}); history.back(); toast("تم تسجيل الخروج"); }
+
+// 👥 زبائنك من المنصة — تتبّع المسوّق لزبائنه (30 نوفمبر 2026)
+const MK_STEPS=[["new","🆕 طلب"],["confirmed","✓ تأكد الطلب"],["shipping","🚚 في الطريق"],["delivered","✅ تم التسليم"]];
+function fmtDT(t){ if(!t) return ""; try{ return new Date(t).toLocaleString("ar-EG",{day:"numeric",month:"long",hour:"numeric",minute:"2-digit"}); }catch(e){ return fmtDate(t); } }
+function mkCustSig(x){ return x.t==="o"?[x.r.orderStatus||"new",x.r.status||""].join("|"):"c|"+(x.c.result||"")+"|"+(x.c.orderId||""); }
+function mkCustItems(){
+  var used={}; myRefs.forEach(function(r){ if(r.contactId) used[r.contactId]=1; });
+  var L=myRefs.map(function(r){ var sa=r.stageAt||{}, last=Math.max(r.createdAt||0,sa.confirmed||0,sa.shipping||0,sa.delivered||0,sa.cancelled||0,r.deliveredAt||0);
+    var os=r.orderStatus||"new", g=r.status==="void"||os==="cancelled"?"void":(os==="delivered"||r.status==="delivered"||r.status==="paid")?"done":"active";
+    return {t:"o",id:r.id,r:r,g:g,last:last}; });
+  myContactsL.forEach(function(c){ if(c.orderId||used[c.id]) return; L.push({t:"c",id:c.id,c:c,g:c.result==="no"?"void":"contact",last:c.at||0}); });
+  return L.sort(function(a,b){return b.last-a.last;});
+}
+function mkCustHtml(){
+  var all=mkCustItems(), seenNow={};
+  var stored=lsGet("rayan_mk_seen",null); if(mkSeenBase===null) mkSeenBase=stored||"first";
+  all.forEach(function(x){ seenNow[x.id]=mkCustSig(x); }); lsSet("rayan_mk_seen",seenNow);
+  var cnt={all:all.length,contact:0,active:0,done:0,void:0}; all.forEach(function(x){ cnt[x.g]++; });
+  var F=[["all","الكل"],["contact","تواصلوا ولم يطلبوا"],["active","طلبات جارية"],["done","سُلِّمت"],["void","ملغاة / لم يشترِ"]];
+  var L=all.filter(function(x){ return mkCFk==="all"||x.g===mkCFk; });
+  var chips='<div style="display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;margin-bottom:8px">'+F.map(function(f){ var on=mkCFk===f[0]; return '<button type="button" data-k="'+f[0]+'" onclick="mkCF(this.dataset.k)" style="flex:none;border:1px solid '+(on?'var(--navy)':'var(--line)')+';background:'+(on?'var(--navy)':'#fff')+';color:'+(on?'#fff':'var(--ink)')+';border-radius:999px;padding:4px 12px;font:inherit;font-size:0.76rem;font-weight:800">'+f[1]+' '+cnt[f[0]]+'</button>'; }).join("")+'</div>';
+  var body=L.length?L.map(function(x){
+    var isNew=mkSeenBase!=="first" && mkSeenBase && mkSeenBase[x.id]!==mkCustSig(x);
+    var badge=isNew?' <span style="background:#FFF4D6;color:#8A5A00;border:1px solid #E8C56A;border-radius:999px;padding:0 8px;font-size:0.68rem;font-weight:900">🔔 جديد</span>':'';
+    var box='<div style="border:1px solid '+(isNew?'#E8C56A':'var(--line)')+';border-radius:14px;padding:10px 12px;margin-bottom:8px;background:#fff">';
+    if(x.t==="c"){ var c=x.c;
+      return box+'<div style="display:flex;justify-content:space-between;gap:6px"><b>💬 زبون تواصل عبر واتساب</b>'+badge+'</div><div style="font-size:0.78rem;color:var(--muted)">'+(c.productName?'سأل عن: '+esc(c.productName):'كان يتصفح المنصة')+' — '+esc(fmtDT(c.at))+'</div><div style="font-size:0.8rem;font-weight:800;margin-top:5px;color:'+(c.result==="no"?'#B42318':'#8A5A00')+'">'+(c.result==="no"?'✕ لم يشترِ':'💬 تواصل · لم يطلب بعد')+'</div></div>'; }
+    var r=x.r, s=refState(r), os=r.orderStatus||"new", sa=r.stageAt||{};
+    var who=r.byMk?'📝 '+esc(r.cust||"زبون سجّلته أنت"):(r.cust?esc(r.cust):(r.manual?'💬 زبون عن طريق واتساب':'🔗 زبون من رابطك'));
+    var meta=[r.zone?esc(r.zone):"", r.ph3?'📞 <span dir="ltr">•••'+esc(r.ph3)+'</span>':""].filter(Boolean).join(" · ");
+    var tl;
+    if(os==="cancelled"||r.status==="void"){ tl='<div style="color:#B42318;font-weight:800">✕ '+(os==="cancelled"?'أُلغي الطلب':'أُلغيت العمولة')+(sa.cancelled?' — '+esc(fmtDT(sa.cancelled)):'')+'</div>'; }
+    else { var idx=MK_STEPS.findIndex(function(st){return st[0]===os;}); if(idx<0) idx=0; if(r.status==="delivered"||r.status==="paid") idx=3;
+      tl=MK_STEPS.map(function(st,i){ var t=i===0?r.createdAt:(sa[st[0]]||(st[0]==="delivered"?r.deliveredAt:0)); var done=i<=idx, cur=i===idx;
+        return '<div style="color:'+(done?(cur?'var(--navy)':'#1E7B4C'):'#98A2B3')+';font-weight:'+(cur?900:700)+'">'+(done?(cur?'● ':'✓ '):'○ ')+st[1].replace(/^\S+\s/,"")+(done&&t?' — <span style="font-weight:600">'+esc(fmtDT(t))+'</span>':'')+'</div>'; }).join(""); }
+    return box+'<div style="display:flex;justify-content:space-between;gap:6px"><b>'+who+'</b>'+badge+'</div>'
+      +(meta?'<div style="font-size:0.78rem;color:var(--muted)">'+meta+'</div>':'')
+      +'<div style="font-size:0.8rem;margin-top:3px">'+esc((r.items||[]).map(function(i){return i.name+" × "+i.qty;}).join("، "))+' <span style="color:var(--muted)">· طلب '+esc(r.id)+'</span></div>'
+      +'<div style="font-size:0.78rem;line-height:1.9;margin-top:6px;border-right:3px solid var(--line);padding-right:8px">'+tl+'</div>'
+      +'<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:6px"><span class="st '+s.c+'">العمولة: '+esc(s.l)+'</span><b class="num" style="white-space:nowrap">'+(r.priceOnRequest&&!numIn(r.commission)?'تُحدد':money(r.commission))+'</b></div>'
+      +((r.status==="delivered"||r.status==="paid")?'<button class="sbtn ok" style="height:26px;padding:0 9px;font-size:0.72rem;margin-top:6px" data-id="'+esc(r.id)+'" onclick="openMkDelivery(this.dataset.id)">📨 الإشعار</button>':'')+'</div>';
+  }).join(""):'<div style="color:var(--muted);font-size:0.86rem">'+(all.length?'لا يوجد زبائن في هذا القسم.':'لا يوجد زبائن بعد. شارك رابطك وابدأ 🚀')+'</div>';
+  return '<div class="card"><h3>👥 زبائنك من المنصة</h3><div style="font-size:0.76rem;color:var(--muted);margin:-4px 0 8px">كل من طلب أو تواصل عن طريق رابطك، وأين وصل طلبه. تتحدّث تلقائياً.</div>'+chips+body+'</div>';
+}
+function mkCF(k){ mkCFk=k; renderMDash(); }
+window.mkCF=mkCF;
 function refState(r){
   if(r.status==="void") return {k:"void",l:"ملغاة",c:"st-cancelled"};
   if(r.status==="paid") return {k:"paid",l:"تم الصرف",c:"st-delivered"};
@@ -2527,7 +2575,7 @@ function renderMDash(){
     +(function(){ var T=tanks(), bl=brands().filter(function(b){return T.some(function(p){return bidOf(p)===b.id;});}); return bl.length>1?'<div class="card"><h3>🏭 شارك خزانات مصنع</h3><div class="chips" style="flex-wrap:wrap">'+bl.map(function(b){return '<button class="chip" data-b="'+b.id+'" onclick="mkShareBrand(this.dataset.b)">'+brLogoHtml(b,20)+' '+esc(b.name)+(b.rec?' ⭐':'')+'</button>';}).join("")+'</div></div>':''; })()
     +'<div class="card"><h3>💧 شارك خزاناً محدداً</h3>'+(list.length?list.map(function(p){ var im=imgsOf(p)[0], cap=capOf(p); return '<div class="cl"><div class="ci">'+(im?'<img src="'+esc(im)+'" alt="">':'💧')+'</div><div class="cx"><b>'+esc(p.name)+'</b><span class="num">'+(cap?cap.toLocaleString("en-US")+' لتر · ':'')+(p.priceOnRequest?'السعر عند الطلب':money(priceOf(p)))+'</span>'+(mkPriceOf(p)&&!p.priceOnRequest?'<span style="color:#6B3FA0;font-weight:800;font-size:0.78rem">🤝 عمولتك '+money(commOf(p,priceOf(p),1))+' للخزان</span>':'')+'</div><div style="display:flex;flex-direction:column;gap:5px"><button class="sbtn gold" data-id="'+esc(p.id)+'" onclick="mkShareProduct(this.dataset.id)">📤 شارك</button><button class="sbtn" data-id="'+esc(p.id)+'" onclick="mkCopy(\'p\',this.dataset.id)">📋 نسخ</button></div></div>'; }).join(""):'<div style="color:var(--muted)">لا توجد خزانات متاحة الآن</div>')+'</div>'
     +'<div class="card"><h3>✍️ منشورات جاهزة</h3>'+MK_TPL.map(function(t,i){ return '<div style="background:var(--bg);border-radius:12px;padding:11px;margin-bottom:8px;white-space:pre-wrap;font-size:0.84rem;line-height:1.85">'+esc(t.replace("{link}","🔗 (رابطك)"))+'<div style="margin-top:6px"><button class="sbtn blue" data-i="'+i+'" onclick="mkCopy(\'tpl\',this.dataset.i)">📋 نسخ المنشور مع رابطك</button></div></div>'; }).join("")+'</div>'
-    +'<div class="card"><h3>🧾 طلباتك</h3>'+(myRefs.length?myRefs.map(function(r){ var s=refState(r); return '<div class="cl" style="align-items:flex-start"><div class="cx"><b>'+esc((r.items||[]).map(function(i){return i.name+" × "+i.qty;}).join("، "))+'</b><span>'+esc(fmtDate(r.createdAt))+(r.byMk?' · 📝 سجّلته أنت'+(r.cust?' ('+esc(r.cust)+')':''):r.manual?' · 💬 عن طريق واتساب':'')+'</span><div style="font-size:0.78rem;font-weight:800;color:var(--navy2);margin-top:3px">مرحلة الطلب: '+esc(ORD_STAGE[r.orderStatus||"new"]||"")+'</div><div style="margin-top:4px"><span class="st '+s.c+'">العمولة: '+esc(s.l)+'</span>'+((r.status==="delivered"||r.status==="paid")?' <button class="sbtn ok" style="height:26px;padding:0 9px;font-size:0.72rem" data-id="'+esc(r.id)+'" onclick="openMkDelivery(this.dataset.id)">📨 الإشعار</button>':'')+'</div></div><b class="num" style="white-space:nowrap">'+(r.priceOnRequest&&!numIn(r.commission)?'تُحدد':money(r.commission))+'</b></div>'; }).join(""):'<div style="color:var(--muted);font-size:0.86rem">لا توجد طلبات بعد. شارك رابطك وابدأ 🚀</div>')+'</div>'
+    +mkCustHtml()
     +'<div class="card"><h3>💸 سجل الدفعات</h3>'+(myPays.length?myPays.map(function(p){ return '<div class="sum-row" style="align-items:center"><span>'+esc(fmtDate(p.paidAt))+' · '+(p.refIds||[]).length+' طلب<br><b class="num">'+money(p.amount)+'</b></span>'+(p.rid?'<button class="sbtn" data-id="'+esc(p.rid)+'" onclick="openReceipt(this.dataset.id)">🧾 الإيصال</button>':'')+'</div>'; }).join(""):'<div style="color:var(--muted);font-size:0.86rem">لا توجد دفعات بعد</div>')+'</div>'
     +'<details class="card"><summary style="font-weight:900;cursor:pointer">📜 شروط المسوّق</summary><ol style="padding-inline-start:18px;font-size:0.82rem;line-height:1.95;color:#344054;margin-top:8px"><li>تُحسب العمولة على قيمة الخزانات بدون التوصيل، للطلبات التي تأتي عن طريق روابطك أو تسجّلها أنت.</li><li>تُستحق فور تسليم الطلب، وتُلغى إذا أُلغي الطلب.</li><li>تطلب صرف رصيدك المستحق متى شئت، دون حد أدنى.</li><li>تستطيع تسجيل طلب زبون اتفقت معه مباشرة (حتى '+MKO_DAY_MAX+' طلبات يومياً) وتكتب عمولتك فيه، وتُعتمد بعد تأكيد الزبون والتسليم. للمنصة تعديلها أو إلغاؤها إن تبيّن أن الزبون جاء من غيرك.</li><li>لا تقدّم نفسك موظفاً في المنصة، ولا تَعِد بأسعار أو خصومات غير المعلنة.</li><li>لا تطلب لنفسك عن طريق رابطك.</li><li>للمنصة حق تعديل العمولة بإشعار مسبق، وإيقاف الحساب عند المخالفة.</li></ol></details>';
   setTimeout(loadMkRate,50);
@@ -2564,7 +2612,7 @@ async function editRefComm(id){
 }
 async function syncRefStatus(orderId,s){
   var r=refs.find(function(x){return x.id===orderId;}); if(!r) return;
-  var up={orderStatus:s};
+  var up={orderStatus:s}; up["stageAt."+s]=Date.now();
   if(r.status!=="paid" && !r.voidReason) Object.assign(up,s==="delivered"?{status:isSelfRef(r)?"void":"delivered",deliveredAt:Date.now()}:s==="cancelled"?{status:"void"}:{status:"pending"});
   try{ await updateDoc(doc(db,"referrals",orderId),up); }catch(e){}
 }
@@ -3391,11 +3439,12 @@ async function mkoSave(){
   var id=newOrderId(), now=Date.now();
   var order={id:id,source:"tanks",status:"new",byMk:true,mkId:meMk.id,mkName:String(meMk.name||""),refCode:meMk.code,createdAt:now,date:new Date().toLocaleDateString("ar-EG"),
     buyerName:name,buyerPhone:p1.full,buyerPhone2:p2.full,city:zone,area:area,landmark:landmark,mapUrl:"",notes:notes,buyerAddress:[zone,area,landmark].filter(Boolean).join(" - "),
-    payment:"cod",items:items,subtotal:t.sub,deliveryFee:t.fee||0,deliveryState:t.fee===null?"later":(t.fee?"fee":"free"),total:t.sub+(t.fee||0),priceOnRequest:false};
+    payment:isStateZ(zoneByName(zone))?"bank":"cod",items:items,subtotal:t.sub,deliveryFee:t.fee||0,deliveryState:t.fee===null?"later":(t.fee?"fee":"free"),total:t.sub+(t.fee||0),priceOnRequest:false};
+  if(isStateZ(zoneByName(zone))) order.shipKind="state";
   e.textContent=""; btn.disabled=true; btn.textContent="جاري الإرسال…";
   try{
     await setDoc(doc(db,"orders",id),order);
-    await setDoc(doc(db,"referrals",id),{id:id,code:meMk.code,mid:meMk.id,subtotal:t.sub,commission:comm,items:items.map(function(i){return {name:i.name,qty:i.qty};}),priceOnRequest:false,status:"pending",orderStatus:"new",byMk:true,cust:name,createdAt:now});
+    await setDoc(doc(db,"referrals",id),{id:id,code:meMk.code,mid:meMk.id,subtotal:t.sub,commission:comm,items:items.map(function(i){return {name:i.name,qty:i.qty};}),priceOnRequest:false,status:"pending",orderStatus:"new",byMk:true,cust:name,ph3:custTag(name,p1.full,zone).ph3,zone:String(zone||"").slice(0,40),createdAt:now});
     notifyAdmin("📝 طلب من المسوّق "+meMk.name+"\n"+id+"\nالزبون: "+name+" · "+p1.full+" / "+p2.full+"\n"+zone+" - "+area+"\n"+items.map(function(i){return "• "+i.name+" × "+i.qty;}).join("\n")+"\nالإجمالي: "+money(t.sub+(t.fee||0))+"\nالعمولة المكتوبة: "+money(comm));
     history.back();
     setTimeout(function(){ toast("✓ وصل الطلب "+id+"، نتصل بالزبون للتأكيد"); },250);
@@ -3505,13 +3554,13 @@ async function moUpdate(order,m,t,items){
     if(!r && m) up.refCode=m.code;
     await updateDoc(doc(db,"orders",id),up);
     if(!r && m){
-      var cv0=moCommVal(t), rd0={id:id,code:m.code,mid:m.id,subtotal:t.sub,commission:cv0,items:items.map(function(i){return {name:i.name,qty:i.qty};}),priceOnRequest:false,status:"pending",orderStatus:o.status||"new",manual:true,createdAt:now};
+      var cv0=moCommVal(t), rd0={id:id,code:m.code,mid:m.id,subtotal:t.sub,commission:cv0,items:items.map(function(i){return {name:i.name,qty:i.qty};}),priceOnRequest:false,status:"pending",orderStatus:o.status||"new",manual:true,createdAt:now}; Object.assign(rd0,custTag(order.buyerName,order.buyerPhone,order.city));
       if(cv0!==moAutoComm()) rd0.commissionEditedAt=now;
       await setDoc(doc(db,"referrals",id),rd0);
     }else if(r && r.status!=="paid" && r.status!=="void"){
       var ru={subtotal:t.sub,items:items.map(function(i){return {name:i.name,qty:i.qty};})};
       var cv1=moCommVal(t); if(cv1!==numIn(r.commission)){ ru.commission=cv1; if(moCommTouched) ru.commissionEditedAt=now; }
-      if(r.byMk && order.buyerName) ru.cust=order.buyerName;
+      if(r.byMk && order.buyerName) ru.cust=order.buyerName; else if(!r.byMk) Object.assign(ru,custTag(order.buyerName,order.buyerPhone,order.city));
       await updateDoc(doc(db,"referrals",id),ru);
     }
     history.back();
@@ -3522,10 +3571,15 @@ async function moUpdate(order,m,t,items){
 function moContacts(){
   var box=document.getElementById("mo-contacts"); if(!box) return;
   var used={}; refs.forEach(function(r){ if(r.contactId) used[r.contactId]=1; });
-  var L=rcontacts.filter(function(c){ return !c.orderId && !used[c.id] && Date.now()-(c.at||0)<=REF_DAYS*864e5; }).slice(0,8);
-  box.innerHTML=L.length?'<div style="font-size:0.8rem;font-weight:800;margin:4px 0 6px">💬 تواصل عبر واتساب من روابط المسوّقين (آخر 30 يوماً):</div>'+L.map(function(c){ var m=mkById(c.mid); return '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;background:'+(moContactId===c.id?'var(--sky)':'var(--bg)')+';border-radius:10px;padding:8px 10px;margin-bottom:6px;font-size:0.8rem"><span><b>'+esc(m?m.name:"مسوّق")+'</b> · '+esc(fmtDate(c.at))+(c.productName?'<br><span style="color:var(--muted)">كان يشاهد: '+esc(c.productName)+'</span>':'')+'</span><button type="button" class="sbtn '+(moContactId===c.id?'ok':'blue')+'" data-id="'+esc(c.id)+'" onclick="moPickContact(this.dataset.id)">'+(moContactId===c.id?'✓ مختار':'اختيار')+'</button></div>'; }).join("")
+  var L=rcontacts.filter(function(c){ return !c.orderId && !c.result && !used[c.id] && Date.now()-(c.at||0)<=REF_DAYS*864e5; }).slice(0,8);
+  box.innerHTML=L.length?'<div style="font-size:0.8rem;font-weight:800;margin:4px 0 6px">💬 تواصل عبر واتساب من روابط المسوّقين (آخر 30 يوماً):</div>'+L.map(function(c){ var m=mkById(c.mid); return '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;background:'+(moContactId===c.id?'var(--sky)':'var(--bg)')+';border-radius:10px;padding:8px 10px;margin-bottom:6px;font-size:0.8rem"><span><b>'+esc(m?m.name:"مسوّق")+'</b> · '+esc(fmtDate(c.at))+(c.productName?'<br><span style="color:var(--muted)">كان يشاهد: '+esc(c.productName)+'</span>':'')+'</span><span style="display:flex;gap:5px;flex:none"><button type="button" class="sbtn" style="color:#B42318" data-id="'+esc(c.id)+'" onclick="rcNoBuy(this.dataset.id)">لم يشترِ</button><button type="button" class="sbtn '+(moContactId===c.id?'ok':'blue')+'" data-id="'+esc(c.id)+'" onclick="moPickContact(this.dataset.id)">'+(moContactId===c.id?'✓ مختار':'اختيار')+'</button></span></div>'; }).join("")
     :'<div style="color:var(--muted);font-size:0.78rem">لا يوجد تواصل حديث عبر روابط المسوّقين.</div>';
 }
+async function rcNoBuy(id){
+  if(!confirm("هذا الزبون لم يشترِ؟ سيظهر للمسوّق «لم يشترِ».")) return;
+  try{ await updateDoc(doc(db,"refContacts",id),{result:"no",resultAt:Date.now()}); if(moContactId===id) moContactId=""; toast("✓ سُجّل: لم يشترِ"); }catch(e){ toast("تعذر الحفظ"); }
+}
+window.rcNoBuy=rcNoBuy;
 function moPickContact(id){
   var c=rcontacts.find(function(x){return x.id===id;}); if(!c) return;
   moContactId=(moContactId===id)?"":id;
@@ -3560,7 +3614,7 @@ async function moSave(){
   try{
     await setDoc(doc(db,"orders",id),order);
     if(m){
-      var cv=moCommVal(t), rd={id:id,code:m.code,mid:m.id,subtotal:t.sub,commission:cv,items:items.map(function(i){return {name:i.name,qty:i.qty};}),priceOnRequest:false,status:"pending",orderStatus:st,manual:true,contactId:moContactId||"",createdAt:now};
+      var cv=moCommVal(t), rd={id:id,code:m.code,mid:m.id,subtotal:t.sub,commission:cv,items:items.map(function(i){return {name:i.name,qty:i.qty};}),priceOnRequest:false,status:"pending",orderStatus:st,manual:true,contactId:moContactId||"",createdAt:now}; Object.assign(rd,custTag(name,phone,zone));
       if(cv!==moAutoComm()) rd.commissionEditedAt=now;
       await setDoc(doc(db,"referrals",id),rd);
       if(moContactId) updateDoc(doc(db,"refContacts",moContactId),{orderId:id}).catch(function(){});
