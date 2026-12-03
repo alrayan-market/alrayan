@@ -1654,7 +1654,10 @@ function askProductWA(){
 }
 function openWA(msg,noLog){
   if(!noLog && !isOpen("pg-success")) logRefContact();
-  var url="https://wa.me/"+waTarget()+"?text="+encodeURIComponent(msg||"السلام عليكم، أتواصل معكم من موقع منصة الريان لخزانات المياه");
+  var txt=msg||"السلام عليكم، أتواصل معكم من موقع منصة الريان لخزانات المياه";
+  // مرجع المسوّق في آخر الرسالة (قرار المالك 3 ديسمبر 2026): رمز فقط بلا اسم المسوّق
+  if(!noLog){ var rc=activeRef(); if(rc && txt.indexOf(rc)<0) txt+="\n(مرجع: "+rc+")"; }
+  var url="https://wa.me/"+waTarget()+"?text="+encodeURIComponent(txt);
   var w=window.open(url,"_blank"); if(!w) location.href=url;
 }
 
@@ -2594,6 +2597,17 @@ function startAdminRef(){
 }
 function mkById(id){ return mks.find(function(m){return m.id===id;}); }
 function mkByCode(c){ return mks.find(function(m){return m.code===c;}); }
+var refLookVal="";
+function refLookup(v){ refLookVal=String(v||""); var el=document.getElementById("ref-look-r"); if(el) el.innerHTML=refLookHtml(refLookVal); }
+function refLookHtml(v){
+  var c=String(v||"").replace(/[^A-Za-z0-9]/g,"").toLowerCase(); if(!c) return "";
+  var m=mks.find(function(x){return String(x.code||"").toLowerCase()===c;});
+  if(!m) return c.length>=6?'<span style="color:var(--bad)">لا يوجد مسوّق بهذا الرمز</span>':'';
+  var n=rcontacts.filter(function(x){return x.mid===m.id;}).length;
+  return '<div class="ord s-delivered" style="margin:0"><div class="oh"><b>🤝 '+esc(m.name)+'</b><span class="st '+(m.status==="approved"?'st-delivered':'st-cancelled')+'">'+(m.status==="approved"?'نشط':(m.status==="suspended"?'موقوف':esc(m.status||"")))+'</span></div><div class="od">📞 <a href="https://wa.me/'+waNum(m.phone)+'" target="_blank" dir="ltr" style="color:var(--water);font-weight:800">'+esc(m.phone)+'</a> · 📍 '+esc(m.city||"")+'<br>💬 '+n+' تواصل من رابطه</div></div>';
+}
+window.refLookup=refLookup;
+
 function isSelfRef(r){ var o=orders.find(function(x){return x.id===r.id;}), m=mkById(r.mid); if(!o||!m) return false; var mp=waNum(m.phone).slice(-9); return waNum(o.buyerPhone).slice(-9)===mp || (!!o.buyerPhone2 && waNum(o.buyerPhone2).slice(-9)===mp); }
 function mkDue(m){ return refs.filter(function(r){ return r.mid===m.id && refState(r).k==="due" && !isSelfRef(r); }); }
 function refLineHtml(o){
@@ -2624,7 +2638,8 @@ function admMarketers(){
     return {orders:R.length,month:mon.length,monthSales:mon.reduce(function(s,r){return s+numIn(r.subtotal);},0),comm:R.reduce(function(s,r){return s+numIn(r.commission);},0),paid:R.filter(function(r){return r.status==="paid";}).reduce(function(s,r){return s+numIn(r.commission);},0),clicks:rstats[m.code]||0,contacts:rcontacts.filter(function(c){return c.mid===m.id;}).length}; };
   var payList=act.filter(function(m){return m.status==="approved";}).map(function(m){ var d=mkDue(m); return {m:m,refs:d,amount:d.reduce(function(s,r){return s+numIn(r.commission);},0)}; }).filter(function(x){return x.amount>0;});
   var ready=payList.filter(function(x){return x.amount>=REF_MIN_PAY;}).sort(function(a,b){return (isPayReq(b.m)?1:0)-(isPayReq(a.m)?1:0)||(b.amount-a.amount);}), below=payList.filter(function(x){return x.amount<REF_MIN_PAY;});
-  var h='<div class="card" style="background:var(--sky)"><b>🔗 رابط انضمام المسوّقين</b><div style="font-size:0.82rem;direction:ltr;text-align:left;margin:6px 0;word-break:break-all">'+esc(baseUrl())+'/?join=1</div><div style="display:flex;gap:7px"><button class="sbtn blue" onclick="copyText(\''+esc(baseUrl())+'/?join=1\')">📋 نسخ رابط الانضمام</button><button class="sbtn" onclick="copyText(\''+esc(baseUrl())+'/?m=1\')">📋 رابط دخول المسوّقين</button></div></div>';
+  var h='<div class="card"><b>🔎 اعرف المسوّق من رمز المرجع</b><div style="font-size:0.8rem;color:var(--muted);margin:4px 0 8px">الرمز يصلك في آخر رسالة واتساب الزبون: (مرجع: ……)</div><input id="ref-look" dir="ltr" maxlength="12" placeholder="مثال: c58qe8" value="'+esc(refLookVal)+'" oninput="refLookup(this.value)" style="width:100%;padding:11px;border:1.5px solid var(--line);border-radius:12px;font-size:1rem;font-family:inherit"><div id="ref-look-r" style="margin-top:8px;font-size:0.9rem">'+refLookHtml(refLookVal)+'</div></div>'
+    +'<div class="card" style="background:var(--sky)"><b>🔗 رابط انضمام المسوّقين</b><div style="font-size:0.82rem;direction:ltr;text-align:left;margin:6px 0;word-break:break-all">'+esc(baseUrl())+'/?join=1</div><div style="display:flex;gap:7px"><button class="sbtn blue" onclick="copyText(\''+esc(baseUrl())+'/?join=1\')">📋 نسخ رابط الانضمام</button><button class="sbtn" onclick="copyText(\''+esc(baseUrl())+'/?m=1\')">📋 رابط دخول المسوّقين</button></div></div>';
   h+='<h3 style="font-weight:900;margin:16px 0 8px">⏳ طلبات الانضمام ('+pend.length+')</h3>'+(pend.length?pend.map(function(m){ return '<div class="ord s-new"><div class="oh"><b>'+esc(m.name)+'</b><span class="st st-new">جديد</span></div><div class="od">📞 <a href="https://wa.me/'+waNum(m.phone)+'" target="_blank" dir="ltr" style="color:var(--water);font-weight:800">'+esc(m.phone)+'</a><br>📍 '+esc(m.city)+' · '+esc(MK_METHOD[m.method]||m.method||"")+'<br>🏦 بنكك: <span dir="ltr">'+esc(m.bank)+'</span>'+(m.bankName?' · '+esc(m.bankName):'')+'<br>🕒 '+esc(fmtDate(m.createdAt))+'</div><div class="oa"><button class="sbtn ok" data-id="'+esc(m.id)+'" onclick="approveMk(this.dataset.id)">✓ اعتماد</button><button class="sbtn bad" data-id="'+esc(m.id)+'" onclick="setMkStatus(this.dataset.id,\'rejected\')">رفض</button></div></div>'; }).join(""):'<div style="color:var(--muted);font-size:0.86rem">لا توجد طلبات جديدة</div>');
   var lastPays=pays.slice().sort(function(a,b){return (b.paidAt||0)-(a.paidAt||0);}).slice(0,8);
   var paysH=lastPays.length?'<h3 style="font-weight:900;margin:18px 0 8px">🧾 آخر الدفعات</h3><div class="card" style="padding:6px 14px">'+lastPays.map(function(p){ var pm=mkById(p.mid); return '<div class="sum-row" style="align-items:center"><span>'+esc(pm?pm.name:"مسوّق")+' · '+esc(fmtDate(p.paidAt))+'<br><b class="num" style="color:var(--ok)">'+money(p.amount)+'</b></span><button class="sbtn" data-id="'+esc(p.id)+'" onclick="openPayReceipt(this.dataset.id)">🧾 الإيصال</button></div>'; }).join("")+'</div>':'';
@@ -2632,7 +2647,7 @@ function admMarketers(){
     +(below.length?'<div style="color:var(--muted);font-size:0.78rem;margin-top:6px">'+below.length+' مسوّق لديهم مستحقات أقل من الحد الأدنى (تُرحَّل)</div>':'');
   var ranked=act.map(function(m){return {m:m,s:st(m)};}).sort(function(a,b){return b.s.monthSales-a.s.monthSales||b.s.orders-a.s.orders;});
   h+='<h3 style="font-weight:900;margin:18px 0 8px">🏆 المسوّقون ('+act.length+') · ترتيب هذا الشهر</h3>'+(ranked.length?ranked.map(function(x,i){ var m=x.m, s=x.s, medal=["🥇","🥈","🥉"][i]||""; return '<div class="ord '+(m.status==="suspended"?'s-cancelled':'s-delivered')+'"><div class="oh"><b>'+medal+' '+esc(m.name)+'</b><span class="st '+(m.status==="suspended"?'st-cancelled':'st-delivered')+'">'+(m.status==="suspended"?'موقوف':'نشط')+'</span></div>'
-      +'<div class="od">📍 '+esc(m.city||"")+' · 👁 '+s.clicks+' زيارة · 💬 '+s.contacts+' تواصل · 🧾 '+s.orders+' طلب ('+s.month+' هذا الشهر)<br>💧 مبيعات الشهر: <b>'+money(s.monthSales)+'</b><br>💰 العمولات: '+money(s.comm)+' · صُرف: '+money(s.paid)+'</div>'
+      +'<div class="od">🔖 المرجع: <b dir="ltr">'+esc(m.code||"")+'</b><br>📍 '+esc(m.city||"")+' · 👁 '+s.clicks+' زيارة · 💬 '+s.contacts+' تواصل · 🧾 '+s.orders+' طلب ('+s.month+' هذا الشهر)<br>💧 مبيعات الشهر: <b>'+money(s.monthSales)+'</b><br>💰 العمولات: '+money(s.comm)+' · صُرف: '+money(s.paid)+'</div>'
       +'<div class="oa"><a class="sbtn wa" href="https://wa.me/'+waNum(m.phone)+'" target="_blank">💬 واتساب</a>'+(m.status==="suspended"?'<button class="sbtn ok" data-id="'+esc(m.id)+'" onclick="setMkStatus(this.dataset.id,\'approved\')">تفعيل</button>':'<button class="sbtn bad" data-id="'+esc(m.id)+'" onclick="setMkStatus(this.dataset.id,\'suspended\')">إيقاف</button>')+'</div></div>'; }).join(""):'<div style="color:var(--muted);font-size:0.86rem">لا يوجد مسوّقون معتمدون بعد</div>');
   return h;
 }
