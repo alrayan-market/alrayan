@@ -1072,8 +1072,8 @@ async function pushGetSub(){
   try{ await navigator.serviceWorker.register("/service-worker.js"); }catch(e){}
   var reg=await navigator.serviceWorker.ready;
   var s=await reg.pushManager.getSubscription();
-  if(s && s.options && s.options.applicationServerKey && pushKeyDiff(s.options.applicationServerKey)){ try{ await s.unsubscribe(); }catch(e){} s=null; }
-  if(!s) s=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(VAPID_PUB)});
+  if(s && (!s.options || !s.options.applicationServerKey || pushKeyDiff(s.options.applicationServerKey) || (lsGet("rayan_pushkey","")!==VAPID_PUB))){ try{ await s.unsubscribe(); }catch(e){} s=null; }
+  if(!s){ s=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(VAPID_PUB)}); lsSet("rayan_pushkey",VAPID_PUB); }
   var j=s.toJSON(); return {endpoint:j.endpoint,keys:{p256dh:(j.keys||{}).p256dh||"",auth:(j.keys||{}).auth||""}};
 }
 function pushErrMsg(e){ var m=String((e&&e.message)||"");
@@ -1131,15 +1131,15 @@ function pushUniq(items){ var seen={}; return items.filter(function(it){ var k=i
 async function pushSend(items){
   items=pushUniq(items||[]); if(!items.length) return {sent:0,failed:0};
   var u=auth.currentUser; if(!u) throw new Error("login");
-  var tok=await u.getIdToken(), sent=0, failed=0, expired=[];
+  var tok=await u.getIdToken(), sent=0, failed=0, expired=[], lastErr="";
   for(var i=0;i<items.length;i+=100){
     var r=await fetch("/.netlify/functions/send-push",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+tok},body:JSON.stringify({items:items.slice(i,i+100)})});
     var j={}; try{ j=await r.json(); }catch(e){}
     if(!r.ok) throw new Error(j.error||("HTTP "+r.status));
-    sent+=j.sent||0; failed+=j.failed||0; expired=expired.concat(j.expired||[]);
+    sent+=j.sent||0; failed+=j.failed||0; expired=expired.concat(j.expired||[]); if(j.error) lastErr=j.error;
   }
   if(expired.length) pushCleanup(expired);
-  return {sent:sent,failed:failed};
+  return {sent:sent,failed:failed,error:lastErr};
 }
 function pushCleanup(eps){
   pushSubsL.filter(function(x){ return eps.indexOf(x.endpoint)>=0; }).forEach(function(x){ deleteDoc(doc(db,"pushSubs",x.id)).catch(function(){}); });
@@ -1194,7 +1194,7 @@ async function ownerPushOn(btn){
   }catch(e){ toast(pushErrMsg(e)); if(btn){ btn.disabled=false; btn.textContent="📲 فعّل إشعار الطلبات الجديدة على هذا الجوال"; } }
 }
 async function ownerPushTest(){
-  try{ var s=await pushGetSub(); var r=await pushSend([{sub:s,title:"✅ إشعار تجريبي",body:"إشعارات منصة الريان تعمل على هذا الجوال 🎉",url:"/",tag:"test"}]); toast(r.sent?"✓ أُرسل، انظر شريط الإشعارات":"تعذر الإرسال"); }
+  try{ var s=await pushGetSub(); var r=await pushSend([{sub:s,title:"✅ إشعار تجريبي",body:"إشعارات منصة الريان تعمل على هذا الجوال 🎉",url:"/",tag:"test"}]); toast(r.sent?"✓ أُرسل، انظر شريط الإشعارات":"تعذر الإرسال"+(r.error?" ("+String(r.error).slice(0,90)+")":"")); }
   catch(e){ toast(e&&e.message==="denied"||e&&e.message==="unsupported"?pushErrMsg(e):"تعذر الإرسال: "+String((e&&e.message)||"").slice(0,60)); }
 }
 function admPushCard(){

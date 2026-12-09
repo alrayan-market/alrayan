@@ -111,11 +111,13 @@ async function handler(event, deps) {
       catch (e) {
         failed++;
         if (e && (e.statusCode === 404 || e.statusCode === 410)) expired.push(it.sub.endpoint);
-        else lastErr = String((e && (e.statusCode || e.message)) || "error").slice(0, 80);
+        else lastErr = String((e && (e.statusCode || e.message)) || "error").slice(0, 80) + (e && e.body ? " " + String(e.body).slice(0, 120) : "");
+        console.log("push fail", (e && e.statusCode) || "", String((e && (e.body || e.message)) || "").slice(0, 200), it.sub.endpoint.slice(0, 60));
       }
     }
   }
   await Promise.all(Array.from({ length: Math.min(20, items.length) }, worker));
+  console.log("push result", "sent=" + sent, "failed=" + failed, "expired=" + expired.length);
   return json(200, { ok: true, sent, failed, expired, error: lastErr || undefined });
 }
 
