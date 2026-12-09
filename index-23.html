@@ -655,6 +655,7 @@ textarea.inp{height:auto;min-height:84px;padding:11px 13px;resize:vertical;line-
       <div class="card">
         <h3>📍 موقع الاستلام</h3>
         <div class="fld"><label>المدينة / المنطقة</label><select class="inp" id="co-zone" onchange="coZoneChg()"></select></div>
+        <div class="fld hidden" id="co-city-f"><label>المدينة</label><select class="inp" id="co-city" onchange="renderSummary()"></select></div>
         <div class="fld"><label id="co-area-l">الحي / المربع</label><input class="inp" id="co-area" placeholder="مثال: الرياض مربع 12"></div>
         <div class="fld"><label>أقرب علامة مميزة <small>(مسجد، مدرسة، محل…)</small></label><input class="inp" id="co-landmark"></div>
         <div class="fld"><label>رابط الموقع من خرائط Google <small>(اختياري)</small></label><input class="inp" id="co-map" inputmode="url" dir="ltr" placeholder="https://maps.app.goo.gl/…"></div>
@@ -1364,14 +1365,28 @@ async function applyCfg(){
 }
 
 // ولايات تُضاف مرة واحدة لقائمة التوصيل المحفوظة (عند فتح لوحة المالك)
-const ZONE_ADD_V="z-2026-11-25", ZONE_ADDS=[["النيل الأبيض",10]], ZONE_CITY_ADDS=["شرق النيل","جبل أولياء","أمبدة"];
+const ZONE_ADD_V="z-2026-12-09", ZONE_ADDS=[["النيل الأبيض",10,"z-2026-11-23"],["البحر الأحمر",30,"z-2026-12-09"]], ZONE_CITY_ADDS=["شرق النيل","جبل أولياء","أمبدة"];
+// المدن الكبيرة في كل ولاية (9 ديسمبر 2026) — الترحيل بنسبة الولاية نفسها
+const STATE_CITIES={
+  "البحر الأحمر":["بورتسودان","سواكن","طوكر","هيا"],
+  "نهر النيل - بقية المدن":["عطبرة","الدامر","بربر","المتمة","أبو حمد"],
+  "نهر النيل":["عطبرة","الدامر","شندي","بربر","المتمة","أبو حمد"],
+  "الشمالية":["دنقلا","مروي","كريمة","الدبة","القولد","وادي حلفا"],
+  "الجزيرة":["ود مدني","الحصاحيصا","المناقل","رفاعة","الكاملين","أبو عشر"],
+  "كسلا":["كسلا","حلفا الجديدة","خشم القربة","أروما"],
+  "القضارف":["القضارف","الفاو","دوكة","القلابات"],
+  "سنار":["سنار","سنجة","الدندر","السوكي"],
+  "النيل الأبيض":["كوستي","ربك","الدويم","القطينة","تندلتي"],
+  "شمال كردفان":["الأبيض","بارا","أم روابة","الرهد"]
+};
+function citiesOf(zn){ zn=String(zn||"").trim(); if(STATE_CITIES[zn]) return STATE_CITIES[zn]; var k=Object.keys(STATE_CITIES).find(function(x){ return zn.indexOf(x)===0 && zn.indexOf(" - ")<0; }); return k?STATE_CITIES[k]:null; }
 var zonesSaved=false, zonesAddV="";
 async function applyZoneAdds(){
   if(!isAdmin||!zonesSaved||zonesAddV===ZONE_ADD_V) return;
   var cur=(zones||[]).slice(), added=[], addedC=[];
   var cz=cur.filter(function(z){return !isStateZ(z);}), cfee=cz.length&&cz.every(function(z){return z.fee!==null&&z.fee!==""&&z.fee!==undefined&&Number(z.fee)===0;})?0:(cz[0]?cz[0].fee:null);
-  ZONE_CITY_ADDS.forEach(function(n){ if(cur.some(function(z){return String(z.name).trim()===n;})) return; var at=-1; cur.forEach(function(z,i){ if(!isStateZ(z)) at=i; }); cur.splice(at+1,0,{name:n,kind:"city",fee:(cfee===undefined?null:cfee)}); addedC.push(n); });
-  ZONE_ADDS.forEach(function(a){ if(cur.some(function(z){return String(z.name).trim()===a[0];})) return; var z={name:a[0],kind:"state",rate:a[1],eta:"",fee:null}; z.fees=zCalcFees(z); cur.push(z); added.push(a[0]); });
+  if(!zonesAddV || zonesAddV<"z-2026-11-25") ZONE_CITY_ADDS.forEach(function(n){ if(cur.some(function(z){return String(z.name).trim()===n;})) return; var at=-1; cur.forEach(function(z,i){ if(!isStateZ(z)) at=i; }); cur.splice(at+1,0,{name:n,kind:"city",fee:(cfee===undefined?null:cfee)}); addedC.push(n); });
+  ZONE_ADDS.forEach(function(a){ if(zonesAddV && zonesAddV>=a[2]) return; if(cur.some(function(z){return String(z.name).trim()===a[0];})) return; var z={name:a[0],kind:"state",rate:a[1],eta:"",fee:null}; z.fees=zCalcFees(z); cur.push(z); added.push(a[0]); });
   try{ await setDoc(doc(db,"meta","tankZones"),{zones:cur,addV:ZONE_ADD_V,updatedAt:Date.now()},{merge:true}); if(added.length) toast("🚛 أُضيفت ولاية "+added.join(" و")+" للتوصيل"); if(addedC.length) toast("🏙️ أُضيفت لولاية الخرطوم: "+addedC.join(" و")); }catch(e){}
 }
 var brOpenV={};
@@ -1852,7 +1867,7 @@ function openCheckout(){
   ["name","area","landmark"].forEach(function(k){ var el=document.getElementById("co-"+k); if(el && !el.value && b[k]) el.value=b[k]; });
   if(b.cc) document.getElementById("co-cc").value=b.cc;
   if(b.phone && !document.getElementById("co-phone").value) document.getElementById("co-phone").value=b.phone;
-  fillZones(); syncPrepay(); setPay(payMode,true); renderCheckout();
+  fillZones(); syncPrepay(); syncCity(); setPay(payMode,true); renderCheckout();
   document.getElementById("co-err").textContent="";
   openPage("pg-checkout");
   try{ gtag("event","begin_checkout"); }catch(e){}
@@ -1887,7 +1902,7 @@ function renderSummary(){
   h+='<div class="sum-row"><span>المنتجات ('+t.n+')</span><b class="num">'+(t.sub?money(t.sub):'')+(t.onReq?(t.sub?' + ':'')+'سعر عند الطلب':'')+'</b></div>';
   h+='<div class="sum-row"><span>'+(d.kind==="state"?'🚛 الترحيل إلى '+esc(d.zone):'التوصيل')+'</span>'+(d.state==="pick"?'<span style="color:var(--muted)">اختر منطقتك</span>':d.state==="free"?'<span class="free">'+(d.kind!=="state"&&khAllFree()?'مجاني داخل ولاية الخرطوم 🎉':'مجاني 🎉')+'</span>':d.state==="later"?'<span style="color:var(--gold);font-weight:800">يُحدد عند التأكيد</span>':'<b class="num">'+money(d.fee)+'</b>')+'</div>';
   if(d.kind==="state") h+='<div style="color:var(--muted);font-size:0.76rem;margin:-2px 0 4px">'+(d.eta?'⏱️ يصل خلال '+esc(d.eta)+' · ':'')+'ترحيل كل خزان حسب مقاسه</div>';
-  var lab=document.getElementById("co-area-l"); if(lab){ lab.textContent=d.kind==="state"?"المدينة والحي":"الحي / المربع"; document.getElementById("co-area").placeholder=d.kind==="state"?"مثال: ود مدني - حي الدرجة":"مثال: الرياض مربع 12"; }
+  var lab=document.getElementById("co-area-l"), cv=coCityVal(); if(lab){ var picked=cv&&cv!=="__other"; lab.textContent=d.kind==="state"?(picked?"الحي":"المدينة والحي"):"الحي / المربع"; document.getElementById("co-area").placeholder=d.kind==="state"?(picked?"مثال: حي السوق":"مثال: اسم المدينة - الحي"):"مثال: الرياض مربع 12"; }
   var free=numIn(S.freeOver);
   if(free && t.sub<free && !t.onReq && d.kind!=="state") h+='<div style="background:var(--ok-soft);color:var(--ok);border-radius:10px;padding:7px 10px;font-size:0.78rem;font-weight:800;margin:4px 0">أضف بـ '+money(free-t.sub)+' وأكثر ويصير التوصيل مجاناً</div>';
   var total=t.sub+(d.fee||0);
@@ -1899,7 +1914,17 @@ function coIsState(){ var el=document.getElementById("co-zone"); return !!el && 
 function syncPrepay(){ var st=coIsState(), cb=document.getElementById("pay-cod"), pp=document.getElementById("co-prepay");
   if(cb) cb.classList.toggle("hidden",st); if(pp) pp.classList.toggle("hidden",!st);
   if(st && payMode!=="bank") setPay("bank",true); }
-function coZoneChg(){ syncPrepay(); renderSummary(); }
+function syncCity(){
+  var f=document.getElementById("co-city-f"), sel=document.getElementById("co-city"); if(!f||!sel) return;
+  var z=document.getElementById("co-zone").value, L=coIsState()?citiesOf(z):null;
+  if(!L){ f.classList.add("hidden"); sel.innerHTML=""; return; }
+  var cur=sel.dataset.z===z?sel.value:(lsGet("rayan_buyer",{}).city2||"");
+  sel.innerHTML='<option value="">— اختر المدينة —</option>'+L.map(function(c){return '<option>'+esc(c)+'</option>';}).join("")+'<option value="__other">مدينة أخرى</option>';
+  sel.dataset.z=z; if(cur && (L.indexOf(cur)>=0||cur==="__other")) sel.value=cur;
+  f.classList.remove("hidden");
+}
+function coCityVal(){ var f=document.getElementById("co-city-f"), sel=document.getElementById("co-city"); if(!f||f.classList.contains("hidden")) return null; return sel.value; }
+function coZoneChg(){ syncPrepay(); syncCity(); renderSummary(); }
 window.coZoneChg=coZoneChg;
 function setPay(m,silent){
   if(m==="cod" && coIsState()) m="bank";
@@ -1934,7 +1959,10 @@ async function submitOrder(){
   if(!name){ e.textContent="اكتب اسمك"; document.getElementById("co-name").focus(); return; }
   if(!/^\d{7,13}$/.test(ph)){ e.textContent="اكتب رقم هاتف صحيح"; document.getElementById("co-phone").focus(); return; }
   if(!zone){ e.textContent="اختر المدينة / المنطقة"; document.getElementById("co-zone").focus(); return; }
-  if(!area){ e.textContent="اكتب الحي أو المربع"; document.getElementById("co-area").focus(); return; }
+  var stCity=coCityVal();
+  if(stCity===""){ e.textContent="اختر المدينة"; document.getElementById("co-city").focus(); return; }
+  if(stCity==="__other"||stCity===null) stCity="";
+  if(!area){ e.textContent=stCity||!coIsState()?"اكتب الحي أو المربع":"اكتب المدينة والحي"; document.getElementById("co-area").focus(); return; }
   if(map && !/^https?:\/\//i.test(map)) map="";
   e.textContent=""; submitting=true; btn.disabled=true; btn.textContent="جاري إرسال الطلب…";
   var d=deliveryFor(t.sub), id=newOrderId();
@@ -1942,7 +1970,7 @@ async function submitOrder(){
   var fee=d.fee||0, total=t.sub+fee;
   var order={id:id,source:"tanks",status:"new",createdAt:Date.now(),date:new Date().toLocaleDateString("ar-EG"),
     buyerName:name,buyerPhone:phone,city:zone,area:area,landmark:landmark,mapUrl:map,notes:notes,
-    buyerAddress:[zone,area,landmark].filter(Boolean).join(" - "),
+    buyerAddress:[zone,stCity,area,landmark].filter(Boolean).join(" - "),stateCity:stCity,
     payment:payMode,items:items,subtotal:t.sub,deliveryFee:fee,deliveryState:d.state,shipKind:d.kind||"city",total:total,priceOnRequest:t.onReq};
   var ref=await resolveRef(); if(ref) order.refCode=ref.code;
   try{
@@ -1952,7 +1980,7 @@ async function submitOrder(){
     e.textContent="تعذر إرسال الطلب، تحقق من الإنترنت وأعد المحاولة، أو اطلب على واتساب."; return;
   }
   createReferral(id,ref,t,items,custTag(name,phone,zone));
-  lsSet("rayan_buyer",{name:name,cc:cc,phone:ph,zone:zone,area:area,landmark:landmark});
+  lsSet("rayan_buyer",{name:name,cc:cc,phone:ph,zone:zone,area:area,landmark:landmark,city2:stCity});
   lastOrder={id:id,phone:ph,order:order}; lsSet("rayan_last_order",{id:id,phone:ph});
   try{ notifyAdmin("🛒 طلب جديد "+id+"\n"+items.map(function(i){return "• "+i.name+" × "+i.qty;}).join("\n")+"\nالإجمالي: "+(t.onReq?"يُحدد":money(total))+(d.state==="later"?" + التوصيل":"")+"\nالزبون: "+name+" - "+phone+"\nالموقع: "+order.buyerAddress+(map?"\n"+map:"")+"\nالدفع: "+(payMode==="cod"?"عند الاستلام":"بنكك")+(ref?"\n🤝 عن طريق مسوّق":""),ref?{orderId:id}:null); }catch(x){}
   try{ gtag("event","purchase",{transaction_id:id,value:total,currency:"SDG"}); }catch(x){}
@@ -2386,7 +2414,7 @@ async function pfDelete(){
 
 // ── التوصيل ──
 var zDraft=null, zSuggested=false, zOpen={};
-const SUG_STATES=[["نهر النيل - شندي",5],["نهر النيل - بقية المدن",10],["الشمالية",25],["الجزيرة",10],["كسلا",15],["القضارف",15],["سنار",20],["شمال كردفان",30],["النيل الأبيض",10]];
+const SUG_STATES=[["نهر النيل - شندي",5],["نهر النيل - بقية المدن",10],["الشمالية",25],["الجزيرة",10],["كسلا",15],["القضارف",15],["سنار",20],["شمال كردفان",30],["النيل الأبيض",10],["البحر الأحمر",30]];
 function zTanks(){ return tanks(true).filter(function(p){return !p.priceOnRequest && priceOf(p);}).sort(function(a,b){return (capOf(a)-capOf(b))||(priceOf(a)-priceOf(b));}); }
 function zCalcFees(z){ var o={}; zTanks().forEach(function(p){ var r=Number(String(z.rate).replace(",","."))||0; if(r>0) o[p.id]=round500(priceOf(p)*r/100); }); return o; }
 function admDelivery(){
