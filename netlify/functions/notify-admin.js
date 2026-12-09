@@ -108,6 +108,49 @@ async function sendPush(text) {
   return okCount ? { name: "الجوال", ok: true, info: okCount + " جهاز" } : { name: "الجوال", ok: false, info: lastErr };
 }
 
+// ── إشعار المسوّق بطلب جديد من رابطه (9 ديسمبر 2026) ──
+// يقرأ الطلب (قراءة طلب واحد مسموحة للجميع) ← رمز المسوّق ← mkPush/<uid>، ولا يُرسل إلا لطلب أُنشئ خلال 15 دقيقة، ومرة واحدة لكل طلب.
+const mkDone = new Map();
+function fsVal(v) {
+  if (!v) return null;
+  if ("stringValue" in v) return v.stringValue;
+  if ("integerValue" in v) return Number(v.integerValue);
+  if ("doubleValue" in v) return Number(v.doubleValue);
+  if ("booleanValue" in v) return v.booleanValue;
+  if ("arrayValue" in v) return ((v.arrayValue || {}).values || []).map(fsVal);
+  if ("mapValue" in v) { const o = {}; const f = (v.mapValue || {}).fields || {}; Object.keys(f).forEach(k => { o[k] = fsVal(f[k]); }); return o; }
+  return null;
+}
+async function fsGet(path) {
+  const url = "https://firestore.googleapis.com/v1/projects/" + FIREBASE_PROJECT + "/databases/(default)/documents/" + path;
+  const r = await request(url, { method: "GET" }, null, 4000);
+  if (r.status !== 200) return null;
+  try { const j = JSON.parse(r.body); const o = {}; Object.keys(j.fields || {}).forEach(k => { o[k] = fsVal(j.fields[k]); }); return o; } catch (e) { return null; }
+}
+async function pushMarketerNewOrder(orderId) {
+  if (!webpush || !/^[A-Za-z0-9_-]{4,40}$/.test(orderId || "")) return null;
+  const now = Date.now();
+  for (const [k, t] of mkDone) if (now - t > 3600 * 1000) mkDone.delete(k);
+  if (mkDone.has(orderId)) return null;
+  const pub = process.env.VAPID_PUBLIC_KEY, priv = process.env.VAPID_PRIVATE_KEY;
+  if (!pub || !priv) return null;
+  const o = await fsGet("orders/" + orderId);
+  if (!o || !o.refCode || !(now - Number(o.createdAt || 0) < 15 * 60 * 1000)) return null;
+  const rc = await fsGet("refCodes/" + encodeURIComponent(o.refCode));
+  if (!rc || !rc.mid) return null;
+  const mp = await fsGet("mkPush/" + encodeURIComponent(rc.mid));
+  const subs = ((mp && mp.subs) || []).map(x => { try { return JSON.parse(x); } catch (e) { return null; } }).filter(x => x && x.endpoint);
+  mkDone.set(orderId, now);
+  if (!subs.length) return null;
+  try { webpush.setVapidDetails("mailto:owner@alrayan-market.app", pub, priv); } catch (e) { return null; }
+  const first = String(o.buyerName || "").trim().split(/\s+/)[0] || "زبون";
+  const items = (o.items || []).map(i => (i && i.name ? i.name + " × " + (i.qty || 1) : "")).filter(Boolean).join("، ");
+  const payload = JSON.stringify({ title: "🆕 زبون جديد طلب من رابطك", body: (first + (o.city ? " · " + o.city : "") + (items ? "\n" + items : "")).slice(0, 300), url: "/?m=1", tag: "mk-" + orderId });
+  let n = 0;
+  await Promise.all(subs.slice(0, 5).map(s => webpush.sendNotification(s, payload, { TTL: 86400, timeout: 5000 }).then(() => { n++; }).catch(() => {})));
+  return n;
+}
+
 // ── 3) واتساب CallMeBot (احتياطي) ──
 async function sendCallMeBot(text) {
   const phone = process.env.CALLMEBOT_PHONE, apikey = process.env.CALLMEBOT_APIKEY;
@@ -133,12 +176,14 @@ exports.handler = async (event) => {
   const ip = event.headers["x-nf-client-connection-ip"] || (event.headers["x-forwarded-for"] || "").split(",")[0].trim() || "unknown";
   if (rateLimited(ip)) return json(429, { ok: false, error: "rate_limited" });
 
-  let text = "";
-  try { text = String((JSON.parse(event.body || "{}").text) || "").trim(); } catch (e) { text = ""; }
+  let text = "", orderId = "";
+  try { const b = JSON.parse(event.body || "{}"); text = String(b.text || "").trim(); orderId = String(b.orderId || ""); } catch (e) { text = ""; }
   if (!text) return json(400, { ok: false, error: "empty_text" });
   if (text.length > MAX_LEN) text = text.slice(0, MAX_LEN - 3) + "...";
 
+  const mkP = orderId ? pushMarketerNewOrder(orderId).catch(() => null) : Promise.resolve(null);
   const results = await Promise.all([sendTelegram(text), sendPush(text)]);
+  await mkP;
   if (!results.some(r => r.ok)) results.push(await sendCallMeBot(text));
 
   const ok = results.some(r => r.ok);

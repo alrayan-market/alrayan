@@ -691,6 +691,7 @@ textarea.inp{height:auto;min-height:84px;padding:11px 13px;resize:vertical;line-
     <div>رقم الطلب</div>
     <div class="oid" id="ok-id" style="margin:6px 0 16px"></div>
     <div class="card" style="text-align:right" id="ok-sum"></div>
+    <div id="ok-push"></div>
     <button class="btn btn-ok btn-block" onclick="sendOrderWA()" style="margin-bottom:9px">💬 أرسل الطلب على واتساب للتأكيد السريع</button>
     <button class="btn btn-line btn-block" onclick="openTrackLast()" style="margin-bottom:9px">📦 تتبّع طلبي</button>
     <button class="btn btn-navy btn-block" onclick="history.back()">متابعة التسوق</button>
@@ -1056,13 +1057,162 @@ function lsGet(k,d){ try{ var v=localStorage.getItem(k); return v?JSON.parse(v):
 function lsSet(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} }
 function fmtDate(t){ var d=new Date(t||0); return d.toLocaleDateString("ar-EG",{day:"numeric",month:"short"})+" · "+d.toLocaleTimeString("ar-EG",{hour:"2-digit",minute:"2-digit"}); }
 
-function notifyAdmin(text){
+// ══════════════ إشعارات الجوال (Web Push) — 9 ديسمبر 2026 ══════════════
+// الزبون: يشترك من صفحة «تم استلام طلبك» أو صفحة التتبّع ← pushSubs (يقرؤها المالك فقط)
+// المسوّق: يشترك من صفحته ← mkPush/<uid> {subs:[JSON]}
+// المالك: جهازه ← adminPush/owner، والإرسال عبر /.netlify/functions/send-push برمز دخول المالك
+const VAPID_PUB="BFR_Bi9nCainLc4Vi-Ceh6_V6muj_xmS2JN8j1eFaV7lHocZIxe-6WkQEq_4mSe0Et2pxOcDCs0nI0TE9Nhp2dE";
+function pushOk(){ return ("serviceWorker" in navigator) && ("PushManager" in window) && ("Notification" in window); }
+function b64u(s){ var p="=".repeat((4-s.length%4)%4), b=atob((s+p).replace(/-/g,"+").replace(/_/g,"/")), a=new Uint8Array(b.length); for(var i=0;i<b.length;i++) a[i]=b.charCodeAt(i); return a; }
+function pushKeyDiff(buf){ try{ var a=new Uint8Array(buf), b=b64u(VAPID_PUB); if(a.length!==b.length) return true; for(var i=0;i<a.length;i++){ if(a[i]!==b[i]) return true; } return false; }catch(e){ return false; } }
+async function pushGetSub(){
+  if(!pushOk()) throw new Error("unsupported");
+  var perm=Notification.permission==="granted"?"granted":await Notification.requestPermission();
+  if(perm!=="granted") throw new Error("denied");
+  try{ await navigator.serviceWorker.register("/service-worker.js"); }catch(e){}
+  var reg=await navigator.serviceWorker.ready;
+  var s=await reg.pushManager.getSubscription();
+  if(s && s.options && s.options.applicationServerKey && pushKeyDiff(s.options.applicationServerKey)){ try{ await s.unsubscribe(); }catch(e){} s=null; }
+  if(!s) s=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(VAPID_PUB)});
+  var j=s.toJSON(); return {endpoint:j.endpoint,keys:{p256dh:(j.keys||{}).p256dh||"",auth:(j.keys||{}).auth||""}};
+}
+function pushErrMsg(e){ var m=String((e&&e.message)||"");
+  if(m==="unsupported") return "هذا المتصفح لا يدعم الإشعارات. افتح المنصة من Chrome أو Samsung Internet على أندرويد.";
+  if(m==="denied") return "الإشعارات مرفوضة في هذا المتصفح. اضغط 🔒 بجانب الرابط ← الأذونات ← الإشعارات ← سماح، ثم أعد المحاولة.";
+  return "تعذر تفعيل الإشعارات الآن، أعد المحاولة."; }
+function pushHash(ep){ var h=5381,h2=52711; for(var i=0;i<ep.length;i++){ var c=ep.charCodeAt(i); h=((h<<5)+h+c)|0; h2=((h2<<5)+h2^c)|0; } return (h>>>0).toString(36)+(h2>>>0).toString(36); }
+// ── الزبون ──
+function pushOrderOn(id){ return (lsGet("rayan_push_o",[])||[]).indexOf(id)>=0 && pushOk() && Notification.permission==="granted"; }
+function pushBoxHtml(id){
+  if(!id || !pushOk()) return "";
+  if(pushOrderOn(id)) return '<div style="background:#EAF7EF;color:#1E7B4C;border-radius:12px;padding:9px 12px;font-weight:800;font-size:0.86rem;margin-bottom:10px">🔔 الإشعارات مفعّلة: يصلك إشعار عند كل تحديث لطلبك</div>';
+  return '<div class="card" style="text-align:right;background:#F3F8FF;border:1.5px solid #CFE0F7;margin-bottom:10px"><b>🔔 تابع طلبك بالإشعارات</b><div style="color:var(--muted);font-size:0.82rem;margin:4px 0 8px;line-height:1.8">يصلك إشعار على جوالك عند تأكيد طلبك، وعند خروج الخزان للتوصيل، وعند التسليم.</div><button type="button" class="btn btn-navy btn-block" style="height:44px" data-id="'+esc(id)+'" onclick="pushSubOrder(this.dataset.id,this)">🔔 فعّل الإشعارات</button></div>';
+}
+async function pushSubOrder(id,btn,o){
+  if(btn){ btn.disabled=true; btn.textContent="جاري التفعيل…"; }
+  try{
+    var s=await pushGetSub();
+    o=o||(lastOrder&&lastOrder.id===id?lastOrder.order:null)||trackLast||{};
+    var br=[]; (o.items||[]).forEach(function(i){ var p=prodById(i.productId); var b=p?bidOf(p):""; if(b&&br.indexOf(b)<0) br.push(b); });
+    var did="PS-"+pushHash(s.endpoint)+"-"+String(id||"gen").replace(/[^A-Za-z0-9_-]/g,"").slice(0,40);
+    try{ await setDoc(doc(db,"pushSubs",did),{id:did,endpoint:s.endpoint,p256dh:s.keys.p256dh,auth:s.keys.auth,orderId:id||"",zone:String(o.city||"").slice(0,40),state:o.shipKind==="state",brands:br.slice(0,10),at:Date.now()}); }
+    catch(e){ if(!(lsGet("rayan_push_o",[])||[]).length) throw e; }
+    var L=lsGet("rayan_push_o",[])||[]; if(L.indexOf(id)<0) L.push(id); lsSet("rayan_push_o",L.slice(-30));
+    toast("🔔 تم! يصلك إشعار عند كل تحديث");
+    if(btn && btn.parentNode) btn.parentNode.outerHTML=pushBoxHtml(id);
+  }catch(e){ toast(pushErrMsg(e)); if(btn){ btn.disabled=false; btn.textContent="🔔 فعّل الإشعارات"; } }
+}
+var trackLast=null;
+// ── المسوّق ──
+function mkPushHtml(){
+  if(!pushOk()||!auth.currentUser) return "";
+  var on=lsGet("rayan_mkpush",{})[auth.currentUser.uid] && Notification.permission==="granted";
+  if(on) return '<div style="background:#EAF7EF;color:#1E7B4C;border-radius:12px;padding:8px 12px;font-weight:800;font-size:0.82rem;margin-bottom:10px">🔔 الإشعارات مفعّلة على هذا الجوال</div>';
+  return '<div class="card" style="background:#F3F8FF;border:1.5px solid #CFE0F7"><b>🔔 فعّل الإشعارات</b><div style="color:var(--muted);font-size:0.82rem;margin:4px 0 8px;line-height:1.8">يصلك إشعار عندما يطلب زبون من رابطك، وعند تأكيد طلبه وخروجه وتسليمه، وعند صرف عمولتك، ورسائل الإدارة.</div><button type="button" class="btn btn-navy btn-block" style="height:44px" onclick="mkPushOn(this)">🔔 فعّل الإشعارات</button></div>';
+}
+async function mkPushOn(btn){
+  var u=auth.currentUser; if(!u) return;
+  if(btn){ btn.disabled=true; btn.textContent="جاري التفعيل…"; }
+  try{
+    var s=await pushGetSub(), ref=doc(db,"mkPush",u.uid), cur=[];
+    try{ var g=await getDoc(ref); if(g.exists()) cur=(g.data().subs||[]); }catch(e){}
+    cur=cur.filter(function(x){ try{ return JSON.parse(x).endpoint!==s.endpoint; }catch(e){ return false; } });
+    cur.push(JSON.stringify(s)); cur=cur.slice(-5);
+    await setDoc(ref,{subs:cur,at:Date.now()});
+    var m=lsGet("rayan_mkpush",{})||{}; m[u.uid]=1; lsSet("rayan_mkpush",m);
+    toast("🔔 تم تفعيل الإشعارات"); renderMDash();
+  }catch(e){ toast(pushErrMsg(e)); if(btn){ btn.disabled=false; btn.textContent="🔔 فعّل الإشعارات"; } }
+}
+// ── المالك ──
+var pushSubsL=[], mkPushL={};
+function subOf(x){ return {endpoint:x.endpoint,keys:{p256dh:x.p256dh,auth:x.auth}}; }
+function mkSubsOf(mid){ return (((mkPushL[mid]||{}).subs)||[]).map(function(x){ try{ return JSON.parse(x); }catch(e){ return null; } }).filter(function(x){ return x&&x.endpoint; }); }
+function pushUniq(items){ var seen={}; return items.filter(function(it){ var k=it.sub.endpoint+"|"+(it.tag||it.title); if(seen[k]) return false; seen[k]=1; return true; }); }
+async function pushSend(items){
+  items=pushUniq(items||[]); if(!items.length) return {sent:0,failed:0};
+  var u=auth.currentUser; if(!u) throw new Error("login");
+  var tok=await u.getIdToken(), sent=0, failed=0, expired=[];
+  for(var i=0;i<items.length;i+=100){
+    var r=await fetch("/.netlify/functions/send-push",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+tok},body:JSON.stringify({items:items.slice(i,i+100)})});
+    var j={}; try{ j=await r.json(); }catch(e){}
+    if(!r.ok) throw new Error(j.error||("HTTP "+r.status));
+    sent+=j.sent||0; failed+=j.failed||0; expired=expired.concat(j.expired||[]);
+  }
+  if(expired.length) pushCleanup(expired);
+  return {sent:sent,failed:failed};
+}
+function pushCleanup(eps){
+  pushSubsL.filter(function(x){ return eps.indexOf(x.endpoint)>=0; }).forEach(function(x){ deleteDoc(doc(db,"pushSubs",x.id)).catch(function(){}); });
+  Object.keys(mkPushL).forEach(function(mid){ var L=(mkPushL[mid].subs||[]), keep=L.filter(function(x){ try{ return eps.indexOf(JSON.parse(x).endpoint)<0; }catch(e){ return false; } }); if(keep.length!==L.length) setDoc(doc(db,"mkPush",mid),{subs:keep,at:Date.now()}).catch(function(){}); });
+}
+const PUSH_ST={confirmed:["✓ تم تأكيد طلبك","طلبك رقم {id} مؤكد، وجاري تجهيز خزانك."],shipping:["🚚 خزانك في الطريق إليك","طلبك رقم {id} خرج للتوصيل. نرجو أن يكون هاتفك متاحاً."],delivered:["✅ تم تسليم طلبك","شكراً لثقتك بمنصة الريان 🌟 يسعدنا تقييمك للخزان والخدمة."],cancelled:["تم إلغاء طلبك رقم {id}","للاستفسار راسلنا على واتساب."]};
+function pushOrderStatus(id,s){
+  try{
+    var items=[], t=PUSH_ST[s], o=orders.find(function(x){return x.id===id;})||{};
+    if(t) pushSubsL.filter(function(x){return x.orderId===id;}).forEach(function(x){ items.push({sub:subOf(x),title:t[0].replace("{id}",id),body:t[1].replace("{id}",id),url:"/?track="+id,tag:"ord-"+id}); });
+    var r=refs.find(function(x){return x.id===id;});
+    if(r && r.mid){
+      var nm=(r.byMk?r.cust:(r.cust||firstName(o.buyerName)))||"زبونك";
+      var mt={confirmed:["✓ تأكد طلب زبونك",nm+" · طلب "+id],shipping:["🚚 طلب زبونك في الطريق",nm+" · طلب "+id],delivered:["✅ تم تسليم طلب زبونك",(isSelfRef(r)?"":"عمولتك "+money(r.commission)+" صارت مستحقة · ")+nm],cancelled:["✕ أُلغي طلب زبونك",nm+" · طلب "+id]}[s];
+      if(mt) mkSubsOf(r.mid).forEach(function(sub){ items.push({sub:sub,title:mt[0],body:mt[1],url:"/?m=1",tag:"mk-"+id}); });
+    }
+    if(items.length) pushSend(items).catch(function(){});
+  }catch(e){}
+}
+function pushMk(mid,title,body){ try{ var L=mkSubsOf(mid).map(function(sub){ return {sub:sub,title:title,body:body,url:"/?m=1",tag:"mk-"+Date.now()}; }); if(L.length) pushSend(L).catch(function(){}); }catch(e){} }
+function pushTargets(){
+  var t=(msgText[msgAud]||"").trim(), out=[];
+  if(msgAud==="mk"){
+    mks.filter(function(m){return m.status==="approved";}).forEach(function(m){ mkSubsOf(m.id).forEach(function(sub){ out.push({sub:sub,name:firstName(m.name),url:"/?m=1"}); }); });
+  } else {
+    pushSubsL.forEach(function(x){
+      if(!x.orderId){ if(msgSeg==="all") out.push({sub:subOf(x),name:"",url:"/"}); return; }
+      var o=orders.find(function(y){return y.id===x.orderId;}); if(!o || o.status==="cancelled" || !msgSegOk(o)) return;
+      out.push({sub:subOf(x),name:firstName(o.buyerName),url:"/"});
+    });
+  }
+  var seen={}; return out.filter(function(x){ if(seen[x.sub.endpoint]) return false; seen[x.sub.endpoint]=1; return true; });
+}
+async function pushBroadcast(){
+  var t=(msgText[msgAud]||"").trim(); if(!t){ toast("اكتب الرسالة أولاً"); var ta=document.getElementById("msg-text"); if(ta) ta.focus(); return; }
+  var L=pushTargets(); if(!L.length){ toast("لا يوجد مشتركون في الإشعارات في هذه المجموعة"); return; }
+  if(!confirm("إرسال هذه الرسالة إشعاراً إلى "+L.length+" جهاز؟")) return;
+  var items=L.map(function(x){ var b=t.replace(/\{الاسم\}/g,x.name).replace(/[ \t]+([،,!.؟])/g,"$1").replace(/  +/g," "); return {sub:x.sub,title:"💧 منصة الريان لخزانات المياه",body:b,url:x.url,tag:"msg-"+Date.now()}; });
+  toast("جاري الإرسال…");
+  try{ var r=await pushSend(items); toast("🔔 وصل الإشعار إلى "+r.sent+" جهاز"+(r.failed?" · تعذر "+r.failed:"")); }
+  catch(e){ toast("تعذر الإرسال: "+String(e.message||"").slice(0,60)); }
+}
+async function ownerPushOn(btn){
+  if(btn){ btn.disabled=true; btn.textContent="جاري التفعيل…"; }
+  try{
+    var s=await pushGetSub(), ref=doc(db,"adminPush","owner"), cur=[];
+    try{ var g=await getDoc(ref); if(g.exists()) cur=(g.data().subs||[]); }catch(e){}
+    cur=cur.filter(function(x){ try{ var j=JSON.parse(x); return j.endpoint!==s.endpoint; }catch(e){ return false; } });
+    cur.push(JSON.stringify(s)); cur=cur.slice(-5);
+    await setDoc(ref,{subs:cur,at:Date.now()});
+    lsSet("rayan_ownpush",s.endpoint); toast("🔔 فُعّلت إشعارات الطلبات على هذا الجوال"); renderAdmin();
+  }catch(e){ toast(pushErrMsg(e)); if(btn){ btn.disabled=false; btn.textContent="📲 فعّل إشعار الطلبات الجديدة على هذا الجوال"; } }
+}
+async function ownerPushTest(){
+  try{ var s=await pushGetSub(); var r=await pushSend([{sub:s,title:"✅ إشعار تجريبي",body:"إشعارات منصة الريان تعمل على هذا الجوال 🎉",url:"/",tag:"test"}]); toast(r.sent?"✓ أُرسل، انظر شريط الإشعارات":"تعذر الإرسال"); }
+  catch(e){ toast(e&&e.message==="denied"||e&&e.message==="unsupported"?pushErrMsg(e):"تعذر الإرسال: "+String((e&&e.message)||"").slice(0,60)); }
+}
+function admPushCard(){
+  var cust=pushSubsL.length, mkN=Object.keys(mkPushL).filter(function(k){return mkSubsOf(k).length;}).length, on=pushOk()&&Notification.permission==="granted"&&lsGet("rayan_ownpush","");
+  return '<div class="card"><h3>🔔 إشعارات الجوال</h3><div style="font-size:0.84rem;line-height:1.9;color:var(--muted)">مشتركو الزبائن: <b class="num" style="color:var(--ink)">'+cust+'</b> · المسوّقون المشتركون: <b class="num" style="color:var(--ink)">'+mkN+'</b></div>'
+    +(pushOk()?(on?'<div style="color:#1E7B4C;font-weight:800;font-size:0.84rem;margin-top:6px">✓ إشعار الطلبات الجديدة مفعّل على هذا الجوال</div><button class="btn btn-line btn-block" style="height:42px;margin-top:8px" onclick="ownerPushTest()">📨 أرسل إشعاراً تجريبياً لهذا الجوال</button>'
+      :'<button class="btn btn-navy btn-block" style="height:44px;margin-top:8px" onclick="ownerPushOn(this)">📲 فعّل إشعار الطلبات الجديدة على هذا الجوال</button>')
+      :'<div style="font-size:0.8rem;color:#8A5A00;margin-top:6px">هذا المتصفح لا يدعم الإشعارات.</div>')+'</div>';
+}
+Object.assign(window,{pushSubOrder,mkPushOn,pushBroadcast,ownerPushOn,ownerPushTest});
+
+function notifyAdmin(text,extra){
   try{
     text="🔔 منصة الريان لخزانات المياه\n"+String(text||"");
     if(text.length>580) text=text.slice(0,577)+"...";
     var id="NL-"+Date.now()+"-"+Math.random().toString(36).slice(2,6), ref=doc(db,"notifyLog",id);
     var created=setDoc(ref,{id:id,text:text,status:"pending",createdAt:Date.now()}).then(function(){return true;}).catch(function(){return false;});
-    var sent=fetch("/.netlify/functions/notify-admin",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text:text}),keepalive:true})
+    var sent=fetch("/.netlify/functions/notify-admin",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(Object.assign({text:text},extra||{})),keepalive:true})
       .then(function(r){ return r.json().then(function(j){ return {ok:!!(r.ok&&j.ok),detail:j.detail||j.error||""}; }).catch(function(){ return {ok:r.ok,detail:"HTTP "+r.status}; }); })
       .catch(function(){ return {ok:false,detail:"تعذر الوصول لدالة الإشعار"}; });
     Promise.all([created,sent]).then(function(r){ if(r[0]) updateDoc(ref,{status:r[1].ok?"sent":"failed",sentAt:Date.now(),detail:String(r[1].detail||"").slice(0,180)}).catch(function(){}); });
@@ -1114,19 +1264,20 @@ function mkNoticeHtml(){
 }
 function mkNoticeHide(){ if(mkNotice) lsSet("rayan_mkn",mkNotice.at); renderMDash(); }
 var msgAud="mk", msgSeg="all", msgText={mk:"",cust:""}, msgSent={};
-function msgRecips(){
-  var seen={}, out=[];
-  var add=function(name,phone,meta){ var k=waNum(phone||""); if(k.length<9||seen[k]) return; seen[k]=1; out.push({name:String(name||"").trim()||"—",phone:String(phone),k:k,meta:meta||""}); };
-  if(msgAud==="mk"){ mks.filter(function(m){return m.status==="approved";}).forEach(function(m){ add(m.name,m.phone,m.city||""); }); return out; }
-  var now=Date.now(), L=orders.filter(function(o){return o.status!=="cancelled";}).slice().sort(function(a,b){return (b.createdAt||0)-(a.createdAt||0);});
-  var ok=function(o){
+function msgSegOk(o){ var now=Date.now();
     if(msgSeg==="all") return true;
     if(msgSeg==="recent") return o.status==="delivered" && now-(o.deliveredAt||o.createdAt||0)<=30*864e5;
     if(msgSeg==="old") return !!o.legacy;
     if(msgSeg==="state") return o.shipKind==="state";
     if(msgSeg==="city") return o.shipKind!=="state" && !o.legacy;
     if(msgSeg.indexOf("b_")===0){ var bid=msgSeg.slice(2); return (o.items||[]).some(function(i){ var p=prodById(i.productId); return p?bidOf(p)===bid:bid==="gt"; }); }
-    return true; };
+    return true; }
+function msgRecips(){
+  var seen={}, out=[];
+  var add=function(name,phone,meta){ var k=waNum(phone||""); if(k.length<9||seen[k]) return; seen[k]=1; out.push({name:String(name||"").trim()||"—",phone:String(phone),k:k,meta:meta||""}); };
+  if(msgAud==="mk"){ mks.filter(function(m){return m.status==="approved";}).forEach(function(m){ add(m.name,m.phone,m.city||""); }); return out; }
+  var now=Date.now(), L=orders.filter(function(o){return o.status!=="cancelled";}).slice().sort(function(a,b){return (b.createdAt||0)-(a.createdAt||0);});
+  var ok=msgSegOk;
   L.filter(ok).forEach(function(o){ add(o.buyerName,o.buyerPhone,(o.legacy?"🕓 زبون سابق":"آخر طلب "+fmtDate(o.createdAt))+(o.city?" · "+o.city:"")); });
   if(msgSeg==="all"||msgSeg==="old") oldRegs.filter(function(r){return r.status!=="rejected";}).forEach(function(r){ add(r.name,r.phone,"🕓 زبون سابق"+(r.city?" · "+r.city:"")); });
   return out;
@@ -1137,6 +1288,7 @@ function admMsgs(){
   return '<div class="chips" style="margin-bottom:10px"><button class="chip'+(msgAud==="mk"?' on':'')+'" data-a="mk" onclick="msgSetAud(this.dataset.a)">🤝 المسوّقون</button><button class="chip'+(msgAud==="cust"?' on':'')+'" data-a="cust" onclick="msgSetAud(this.dataset.a)">👥 الزبائن</button></div>'
     +(msgAud==="cust"?'<div class="chips" style="flex-wrap:wrap;margin-bottom:10px">'+segs.map(function(g){return '<button class="chip'+(msgSeg===g[0]?' on':'')+'" data-g="'+g[0]+'" onclick="msgSetSeg(this.dataset.g)">'+esc(g[1])+'</button>';}).join("")+'</div>':'')
     +'<div class="card"><h3>✍️ الرسالة</h3><textarea class="inp" id="msg-text" rows="6" style="height:auto;line-height:1.8" placeholder="السلام عليكم {الاسم} 👋&#10;…" oninput="msgTyped(this.value)"></textarea>'
+    +(function(){ var n=pushTargets().length; return '<button class="btn btn-navy btn-block" style="height:44px;margin-top:10px" onclick="pushBroadcast()">🔔 أرسلها إشعاراً على الجوال ('+n+' مشترك)</button>'; })()
     +'<div style="color:var(--muted);font-size:0.74rem;margin-top:4px">اكتب <b>{الاسم}</b> ليُستبدل باسم كل شخص. واتساب لا يسمح بالإرسال الجماعي المجاني، فتضغط «أرسل» لكل شخص ثم «إرسال» في واتساب.</div>'
     +(msgAud==="mk"?'<button class="btn btn-gold btn-block" style="height:44px;margin-top:10px" onclick="mkNoticeSave()">📢 اعرضها في صفحة كل المسوّقين</button>'
       +(mkNotice&&mkNotice.text?'<div style="margin-top:8px;font-size:0.8rem;color:var(--muted)">الإعلان الحالي في صفحاتهم ('+esc(fmtDate(mkNotice.at))+'): «'+esc(mkNotice.text.slice(0,80))+(mkNotice.text.length>80?'…':'')+'» <button class="sbtn" onclick="mkNoticeClear()">🗑️ إزالته</button></div>':''):(msgAud==="cust"?'<div style="margin-top:8px;font-size:0.76rem;color:#8A5A00">💡 راسل الزبائن بما يفيدهم فقط (عرض، تذكير بالتقييم). كثرة الرسائل تجعلهم يحظرون رقمك.</div>':''))
@@ -1162,7 +1314,7 @@ function msgCopyNums(){ copyText(msgRecips().map(function(x){return "+"+x.k;}).j
 async function mkNoticeSave(){
   var t=(msgText.mk||"").trim().replace(/\{الاسم\}/g,"").replace(/[ \t]+([،,!.؟])/g,"$1"); if(!t){ toast("اكتب الرسالة أولاً"); return; }
   if(!confirm("عرض هذه الرسالة في أعلى صفحة كل المسوّقين؟")) return;
-  try{ await setDoc(doc(db,"meta","mkNotice"),{text:t.slice(0,1000),at:Date.now()}); toast("📢 ظهرت الرسالة في صفحات المسوّقين"); }catch(e){ toast("تعذر الحفظ"); }
+  try{ await setDoc(doc(db,"meta","mkNotice"),{text:t.slice(0,1000),at:Date.now()}); toast("📢 ظهرت الرسالة في صفحات المسوّقين"); mks.filter(function(m){return m.status==="approved";}).forEach(function(m){ pushMk(m.id,"📢 رسالة من الإدارة",t.slice(0,250)); }); }catch(e){ toast("تعذر الحفظ"); }
 }
 async function mkNoticeClear(){ try{ await setDoc(doc(db,"meta","mkNotice"),{text:"",at:Date.now()}); toast("أُزيل الإعلان"); }catch(e){ toast("تعذر"); } }
 
@@ -1802,7 +1954,7 @@ async function submitOrder(){
   createReferral(id,ref,t,items,custTag(name,phone,zone));
   lsSet("rayan_buyer",{name:name,cc:cc,phone:ph,zone:zone,area:area,landmark:landmark});
   lastOrder={id:id,phone:ph,order:order}; lsSet("rayan_last_order",{id:id,phone:ph});
-  try{ notifyAdmin("🛒 طلب جديد "+id+"\n"+items.map(function(i){return "• "+i.name+" × "+i.qty;}).join("\n")+"\nالإجمالي: "+(t.onReq?"يُحدد":money(total))+(d.state==="later"?" + التوصيل":"")+"\nالزبون: "+name+" - "+phone+"\nالموقع: "+order.buyerAddress+(map?"\n"+map:"")+"\nالدفع: "+(payMode==="cod"?"عند الاستلام":"بنكك")+(ref?"\n🤝 عن طريق مسوّق":"")); }catch(x){}
+  try{ notifyAdmin("🛒 طلب جديد "+id+"\n"+items.map(function(i){return "• "+i.name+" × "+i.qty;}).join("\n")+"\nالإجمالي: "+(t.onReq?"يُحدد":money(total))+(d.state==="later"?" + التوصيل":"")+"\nالزبون: "+name+" - "+phone+"\nالموقع: "+order.buyerAddress+(map?"\n"+map:"")+"\nالدفع: "+(payMode==="cod"?"عند الاستلام":"بنكك")+(ref?"\n🤝 عن طريق مسوّق":""),ref?{orderId:id}:null); }catch(x){}
   try{ gtag("event","purchase",{transaction_id:id,value:total,currency:"SDG"}); }catch(x){}
   cart=[]; saveCart(); renderGrid();
   submitting=false; btn.disabled=false; btn.textContent="✓ تأكيد الطلب";
@@ -1820,6 +1972,7 @@ function showSuccess(o){
     +'<div class="sum-row"><span>التوصيل</span>'+(o.deliveryState==="later"?'<span style="color:var(--gold);font-weight:800">يُحدد عند التأكيد</span>':o.deliveryFee?'<b class="num">'+money(o.deliveryFee)+'</b>':'<span class="free">مجاني</span>')+'</div>'
     +'<div class="sum-row t"><span>الإجمالي</span><span class="num">'+(o.priceOnRequest?'يُحدد عند التواصل':money(o.total))+'</span></div>'
     +'<div style="color:var(--muted);font-size:0.8rem;margin-top:6px">📍 '+esc(o.buyerAddress)+'</div>';
+  var op=document.getElementById("ok-push"); if(op) op.innerHTML=pushBoxHtml(o.id);
   if(isOpen("pg-product")) hidePage("pg-product");
   swapPage("pg-checkout","pg-success");
 }
@@ -1845,6 +1998,7 @@ async function trackOrder(){
     var s=await getDoc(doc(db,"orders",id));
     var o=s.exists()?s.data():null;
     if(!o || waNum(o.buyerPhone).slice(-8)!==waNum(ph).slice(-8)){ res.innerHTML=""; e.textContent="لم نجد طلباً بهذا الرقم وهذا الهاتف. تأكد منهما أو راسلنا على واتساب."; return; }
+    trackLast=o;
     var steps=["new","confirmed","shipping","delivered"], cur=steps.indexOf(o.status);
     var lbl={new:["تم استلام الطلب","وصلنا طلبك وسنتواصل معك"],confirmed:["تم تأكيد الطلب","جاري تجهيز خزانك"],shipping:["في الطريق إليك","الخزان خرج للتوصيل"],delivered:["تم التسليم","نتمنى لك مياهاً نقية دائماً 💧"]};
     var tl=o.status==="cancelled"?'<div class="tl"><div class="ts done"><b>تم استلام الطلب</b><span>'+esc(fmtDate(o.createdAt))+'</span></div><div class="ts cur" style="--c:var(--bad)"><b style="color:var(--bad)">الطلب ملغي</b><span>للاستفسار راسلنا على واتساب</span></div></div>'
@@ -1852,6 +2006,7 @@ async function trackOrder(){
     res.innerHTML='<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><b class="num" dir="ltr">'+esc(o.id)+'</b><span class="st st-'+esc(o.status)+'">'+esc(ST_L[o.status]||o.status)+'</span></div>'+tl+'</div>'
       +'<div class="card"><h3>🧾 الطلب</h3>'+(o.items||[]).map(function(i){return '<div class="sum-row"><span>'+esc(i.name)+' × '+i.qty+'</span></div>';}).join("")+'<div class="sum-row t"><span>الإجمالي</span><span class="num">'+(o.priceOnRequest?'يُحدد عند التواصل':money(o.total))+'</span></div><div style="color:var(--muted);font-size:0.8rem">📍 '+esc(o.buyerAddress||"")+'</div></div>'
       +(o.status==="delivered"?'<button class="btn btn-gold btn-block" style="margin-bottom:10px" onclick="reorder(\''+esc(o.id)+'\')">🔁 اطلب نفس الطلب مرة أخرى</button><button class="btn btn-block" style="margin-bottom:10px;background:#FFF6E3;color:#A86F12;font-weight:900" onclick="openRate(\''+esc(o.id)+'\')">⭐ قيّم طلبك</button>':'')
+      +((o.status!=="delivered"&&o.status!=="cancelled")?pushBoxHtml(o.id):'')
       +'<button class="btn btn-ok btn-block" onclick="openWA(\'السلام عليكم، أستفسر عن طلبي رقم '+esc(o.id)+'\')">💬 استفسر عن طلبك على واتساب</button>';
   }catch(err){ res.innerHTML=""; e.textContent="تعذر البحث الآن، تحقق من الإنترنت وأعد المحاولة."; }
 }
@@ -2061,7 +2216,7 @@ function ordCard(o){
 }
 async function setOrderStatus(id,s){
   var up={status:s,statusAt:Date.now()}; if(s==="delivered") up.deliveredAt=Date.now();
-  try{ await updateDoc(doc(db,"orders",id),up); toast("تم: "+ST_L[s]); syncRefStatus(id,s); if(s==="delivered"){ setTimeout(function(){ openDelivery(id); },350); var od=orders.find(function(x){return x.id===id;}); if(od) ogForOrder(od); } }
+  try{ await updateDoc(doc(db,"orders",id),up); toast("تم: "+ST_L[s]); syncRefStatus(id,s); pushOrderStatus(id,s); if(s==="delivered"){ setTimeout(function(){ openDelivery(id); },350); var od=orders.find(function(x){return x.id===id;}); if(od) ogForOrder(od); } }
   catch(e){ toast("تعذر التحديث، تأكد من الدخول"); }
 }
 function cancelOrder(id){ if(confirm("إلغاء هذا الطلب؟")) setOrderStatus(id,"cancelled"); }
@@ -2299,7 +2454,8 @@ function admSettings(){
     +'<div class="fld"><label>بيانات التحويل البنكي (بنكك)</label><textarea class="inp" id="s-bank" rows="3" placeholder="اسم الحساب ورقمه">'+esc(S.bankInfo||"")+'</textarea></div></div>'
     +'<button class="btn btn-gold btn-block" onclick="sSave()">💾 حفظ الإعدادات</button>'
     +'<div class="card" style="margin-top:14px"><h3>🔗 روابط للمشاركة</h3><div style="font-size:0.82rem;line-height:2;direction:ltr;text-align:left;word-break:break-all">'+esc(baseUrl())+'<br>'+esc(baseUrl())+'/?calc=1<br>'+esc(baseUrl())+'/?quote=1</div>'
-    +'<button class="btn btn-line btn-block" onclick="testNotify()" style="margin-top:10px;height:44px">🔔 إرسال تنبيه تجريبي على تيليجرام</button></div>';
+    +'<button class="btn btn-line btn-block" onclick="testNotify()" style="margin-top:10px;height:44px">🔔 إرسال تنبيه تجريبي على تيليجرام</button></div>'
+    +admPushCard();
 }
 async function sSave(){
   var g=function(id){return document.getElementById(id).value.trim();};
@@ -2565,7 +2721,7 @@ function renderMDash(){
   var list=sortList(tanks().filter(function(p){return !unavail(p);}),"cap-asc");
   b.innerHTML='<div class="card" style="background:linear-gradient(120deg,var(--navy3),var(--navy));color:#fff"><div style="font-size:0.84rem;opacity:.85">أهلاً</div><h3 style="font-size:1.2rem;margin:0">'+esc(meMk.name)+' 👋</h3><div style="font-size:0.78rem;opacity:.8;margin-top:4px">عمولة على كل خزان يُباع عن طريقك · تطلب صرفها متى شئت</div></div>'
     +'<div class="kpis"><div class="kpi"><span>زيارات روابطك</span><b class="num">'+clicks+'</b></div><div class="kpi"><span>الطلبات</span><b class="num">'+cnt+'</b></div><div class="kpi"><span>تواصلوا عبر واتساب</span><b class="num">'+myContacts+'</b></div><div class="kpi"><span>نسبة التحويل</span><b class="num">'+conv+'%</b></div></div>'
-    +mkNoticeHtml()
+    +mkNoticeHtml()+mkPushHtml()
     +'<div id="mk-rate">'+(mkRateCache&&mkRateCache.list.length?'':'')+'</div>'
     +'<button class="btn btn-gold btn-block" style="margin-bottom:14px" onclick="openMkOrder()">➕ سجّل طلب زبون</button>'
     +'<div class="card"><h3>💰 رصيدك</h3>'
@@ -2594,6 +2750,8 @@ function startAdminRef(){
   admUnsub.push(onSnapshot(collection(db,"oldCustomers"),function(s){ oldRegs=s.docs.map(function(d){return d.data();}); renderAdminIfOpen(); },function(){}));
   admUnsub.push(onSnapshot(collection(db,"reviews"),function(s){ allRevs=s.docs.map(function(d){return d.data();}); renderAdminIfOpen(); },function(){}));
   admUnsub.push(onSnapshot(collection(db,"payouts"),function(s){ pays=s.docs.map(function(d){return d.data();}); renderAdminIfOpen(); },function(){}));
+  admUnsub.push(onSnapshot(collection(db,"pushSubs"),function(s){ pushSubsL=s.docs.map(function(d){return d.data();}); },function(){}));
+  admUnsub.push(onSnapshot(collection(db,"mkPush"),function(s){ mkPushL={}; s.docs.forEach(function(d){ mkPushL[d.id]=d.data()||{}; }); },function(){}));
   admUnsub.push(onSnapshot(collection(db,"refContacts"),function(s){ rcontacts=s.docs.map(function(d){return d.data();}).sort(function(a,b){return (b.at||0)-(a.at||0);}); renderAdminIfOpen(); if(isOpen("pg-morder")) moContacts(); },function(){}));
 }
 function mkById(id){ return mks.find(function(m){return m.id===id;}); }
@@ -2671,6 +2829,7 @@ async function payMk(id){
   var pid="PO-"+Date.now(), now=Date.now();
   try{
     await setDoc(doc(db,"payouts",pid),{id:pid,mid:id,code:m.code,amount:amount,refIds:d.map(function(r){return r.id;}),paidAt:now});
+    pushMk(id,"💸 تم صرف عمولتك","تم تحويل "+money(amount)+" إلى حسابك في بنكك ✓ شكراً لجهودك 🌟");
     for(var i=0;i<d.length;i++){ await updateDoc(doc(db,"referrals",d[i].id),{status:"paid",paidAt:now,payoutId:pid}); }
     if(m.payoutRequestAt) await updateDoc(doc(db,"marketers",id),{payoutRequestAt:0,payoutRequestAmount:0}).catch(function(){});
     toast("✓ تم تسجيل الدفعة");
@@ -2804,6 +2963,7 @@ async function confirmPay(){
   try{
     await setDoc(doc(db,"receipts",rid),rc);
     await setDoc(doc(db,"payouts",pid),{id:pid,mid:m.id,code:m.code,amount:amount,refIds:sel.map(function(x){return x.r.id;}),paidAt:now,rid:rid,bankRef:bankRef,img:img,noticeAmount:amt||0});
+    pushMk(m.id,"💸 تم صرف عمولتك","تم تحويل "+money(amount)+" إلى حسابك في بنكك ✓ شكراً لجهودك 🌟");
     for(var i=0;i<sel.length;i++){
       var up={status:"paid",paidAt:now,payoutId:pid};
       if(sel[i].c!==numIn(sel[i].r.commission)){ up.commission=sel[i].c; up.commissionEditedAt=now; }
@@ -3633,6 +3793,7 @@ async function moSave(){
       var cv=moCommVal(t), rd={id:id,code:m.code,mid:m.id,subtotal:t.sub,commission:cv,items:items.map(function(i){return {name:i.name,qty:i.qty};}),priceOnRequest:false,status:"pending",orderStatus:st,manual:true,contactId:moContactId||"",createdAt:now}; Object.assign(rd,custTag(name,phone,zone));
       if(cv!==moAutoComm()) rd.commissionEditedAt=now;
       await setDoc(doc(db,"referrals",id),rd);
+      pushMk(rd.mid,"🆕 طلب جديد لزبونك",(rd.cust||"زبون")+(rd.zone?" · "+rd.zone:"")+" · طلب "+id);
       if(moContactId) updateDoc(doc(db,"refContacts",moContactId),{orderId:id}).catch(function(){});
     }
     ordFilter="active"; history.back();
