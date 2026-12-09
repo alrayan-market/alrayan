@@ -1833,8 +1833,11 @@ function openWA(msg,noLog){
 function isStateZ(z){ return !!z && (z.kind==="state" || Number(z.rate)>0); }
 function zoneByName(n){ return (zones||[]).find(function(x){return x.name===n;}); }
 function round500(v){ return Math.round(v/500)*500; }
+// ولايات ترحيلها مجاني لمصانع معيّنة: الثريا بنفس السعر في البحر الأحمر (قرار المالك 9 ديسمبر 2026)
+const ZONE_FREE_BRANDS={"البحر الأحمر":["thuraya"]};
 function stateTankFee(z,p){
   if(!z||!p) return null;
+  var fb=ZONE_FREE_BRANDS[String(z.name||"").trim()]; if(fb && fb.indexOf(bidOf(p))>=0) return 0;
   var f=z.fees&&z.fees[p.id]; if(f!==undefined&&f!==null&&f!=="") return numIn(f);
   var r=Number(z.rate)||0, pr=priceOf(p); if(!(r>0)||!pr) return null; return round500(pr*r/100);
 }
@@ -1849,7 +1852,7 @@ function shipStatesHtml(p){
   var st=(zones||[]).filter(isStateZ).map(function(z){ return {n:z.name,f:stateTankFee(z,p),eta:z.eta}; }).filter(function(x){return x.f!==null;});
   if(!st.length||p.priceOnRequest) return "";
   return '<details class="card"><summary style="font-weight:900;cursor:pointer">🚛 سعر ترحيل هذا الخزان للولايات</summary><table class="spec" style="margin-top:8px">'
-    +st.map(function(x){ return '<tr><td>'+esc(x.n)+(x.eta?'<br><small style="color:var(--muted)">⏱️ '+esc(x.eta)+'</small>':'')+'</td><td class="num"><b>'+money(x.f)+'</b></td></tr>'; }).join("")+'</table></details>';
+    +st.map(function(x){ return '<tr><td>'+esc(x.n)+(x.eta?'<br><small style="color:var(--muted)">⏱️ '+esc(x.eta)+'</small>':'')+'</td><td class="num"><b>'+(x.f===0?'<span class="free">مجاني 🎉</span>':money(x.f))+'</b></td></tr>'; }).join("")+'</table></details>';
 }
 function zoneOptions(ph,withFee){
   var city=(zones||[]).filter(function(z){return !isStateZ(z);}), st=(zones||[]).filter(isStateZ);
