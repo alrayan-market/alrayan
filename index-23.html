@@ -584,6 +584,7 @@ textarea.inp{height:auto;min-height:84px;padding:11px 13px;resize:vertical;line-
     <div class="sec-h"><div><h2>أسئلة شائعة</h2></div></div>
     <details><summary>كيف أطلب الخزان؟</summary><p>اختر الخزان واضغط «أضف للسلة»، ثم «أكمل الطلب» واكتب اسمك ورقمك وموقعك. يصلنا طلبك فوراً ونتواصل معك لتأكيد موعد التوصيل.</p></details>
     <details><summary>كم يكلف التوصيل وكم يستغرق؟</summary><p id="faq-ship">يختلف سعر التوصيل حسب منطقتك، ويظهر لك قبل تأكيد الطلب. ونتفق معك على موعد التوصيل عند تأكيد الطلب.</p></details>
+    <details><summary>هل يوجد تقسيط؟</summary><p>نعم، لخزانات النمر الذهبي 500 و750 و1000 لتر داخل ولاية الخرطوم: 3 دفعات، الأولى عند الاستلام والثانية بعد 30 يوماً والثالثة بعد 60 يوماً. اضغط «🗓️ اطلب بالتقسيط» في صفحة الخزان.</p></details>
     <details><summary>كيف أدفع؟</summary><p>داخل ولاية الخرطوم: الدفع عند الاستلام نقداً، أو بتحويل عبر بنكك.<br>الطلبات للولايات: الدفع مقدماً بالمبلغ كاملاً (الخزان + الترحيل) عبر بنكك.<br>في الحالتين لا تحوّل أي مبلغ قبل أن نتواصل معك ونؤكد طلبك.</p></details>
     <details><summary>ما الفرق بين الخزان طبقة واحدة و3 طبقات و4 طبقات؟</summary><p>كلما زادت الطبقات زادت متانة الخزان وعزله لحرارة الشمس، فتبقى المياه أبرد وأنظف لمدة أطول. الطبقات مكتوبة في صفحة كل خزان.</p></details>
     <details><summary>هل يوجد ضمان؟</summary><p>نعم، مدة الضمان مكتوبة في صفحة كل خزان حسب نوعه، واحتفظ برقم طلبك للرجوع إليه.</p></details>
@@ -679,6 +680,39 @@ textarea.inp{height:auto;min-height:84px;padding:11px 13px;resize:vertical;line-
       <button class="btn btn-gold btn-block" id="co-submit" onclick="submitOrder()" style="height:56px;font-size:1.05rem">✓ تأكيد الطلب</button>
       <p style="text-align:center;color:var(--muted);font-size:0.76rem;margin-top:9px">بالضغط على «تأكيد الطلب» يصلنا طلبك ونتواصل معك لتأكيد موعد التوصيل.</p>
     </div>
+  </div>
+</div>
+
+<!-- ═══ طلب بالتقسيط ═══ -->
+<div class="page hidden" id="pg-inst">
+  <div class="pbar"><div class="wrap"><button class="back" onclick="history.back()">→ رجوع</button><div class="pt">🗓️ طلب بالتقسيط</div><div class="pa"></div></div></div>
+  <div class="pbody">
+    <div class="card"><h3>💧 الخزان</h3><div id="in-prod"></div></div>
+    <div class="card"><h3>🗓️ جدول الدفعات</h3><div id="in-sched"></div></div>
+    <div class="card">
+      <h3>👤 بياناتك</h3>
+      <div class="fld"><label>الاسم الكامل <small>(كما في إثبات الشخصية)</small></label><input class="inp" id="in-name" autocomplete="name"></div>
+      <div class="fld"><label>رقم الهاتف (واتساب)</label><input class="inp" id="in-phone" inputmode="tel" dir="ltr" placeholder="09xxxxxxxx"></div>
+      <div class="fld"><label>رقم هاتف بديل <small>(إلزامي، غير رقمك)</small></label><input class="inp" id="in-phone2" inputmode="tel" dir="ltr" placeholder="09xxxxxxxx"></div>
+      <div class="fld"><label>صورة إثبات الشخصية <small>(بطاقة قومية، جواز، رخصة قيادة)</small></label>
+        <input class="inp" id="in-id" type="file" accept="image/*" onchange="instIdPick(this)" style="padding:9px">
+        <div id="in-id-prev" style="margin-top:6px"></div>
+        <div style="font-size:0.74rem;color:var(--muted);margin-top:4px">🔒 الصورة تُحفظ في مكان لا يراه إلا إدارة المنصة.</div></div>
+    </div>
+    <div class="card">
+      <h3>🏠 عنوان السكن <small style="font-weight:700;color:var(--muted)">(التقسيط داخل ولاية الخرطوم فقط)</small></h3>
+      <div class="fld"><label>المنطقة</label><select class="inp" id="in-zone" onchange="renderInst()"></select></div>
+      <div class="fld"><label>الحي / المربع / رقم المنزل</label><input class="inp" id="in-area" placeholder="مثال: الرياض مربع 12 منزل 40"></div>
+      <div class="fld"><label>أقرب علامة مميزة</label><input class="inp" id="in-landmark"></div>
+    </div>
+    <div class="card">
+      <h3>📜 شروط التقسيط</h3>
+      <ol id="in-terms" style="padding-right:20px;margin:0;font-size:0.86rem;line-height:1.9"></ol>
+      <label style="display:flex;gap:9px;align-items:flex-start;margin-top:12px;font-weight:800;font-size:0.9rem;cursor:pointer"><input type="checkbox" id="in-agree" style="width:22px;height:22px;flex:none;margin-top:3px"> قرأت شروط التقسيط وأوافق عليها، وأتعهد بسداد الدفعات في مواعيدها.</label>
+    </div>
+    <div class="err" id="in-err"></div>
+    <button class="btn btn-gold btn-block" id="in-submit" onclick="submitInst()" style="height:56px;font-size:1.05rem">✓ أرسل طلب التقسيط</button>
+    <p style="text-align:center;color:var(--muted);font-size:0.76rem;margin-top:9px">نراجع طلبك ونتواصل معك لتأكيده وموعد التسليم.</p>
   </div>
 </div>
 
@@ -1205,7 +1239,7 @@ function admPushCard(){
       :'<button class="btn btn-navy btn-block" style="height:44px;margin-top:8px" onclick="ownerPushOn(this)">📲 فعّل إشعار الطلبات الجديدة على هذا الجوال</button>')
       :'<div style="font-size:0.8rem;color:#8A5A00;margin-top:6px">هذا المتصفح لا يدعم الإشعارات.</div>')+'</div>';
 }
-Object.assign(window,{pushSubOrder,mkPushOn,pushBroadcast,ownerPushOn,ownerPushTest});
+Object.assign(window,{openInst,inQ,renderInst,instIdPick,submitInst,instPay,instUnpay,instCheques,instRepo,instRemind,instShowId,pushSubOrder,mkPushOn,pushBroadcast,ownerPushOn,ownerPushTest});
 
 function notifyAdmin(text,extra){
   try{
@@ -1782,6 +1816,7 @@ function renderProductPage(keep){
     +'<h1 class="pd-name">'+esc(p.name)+'</h1>'
     +'<div class="pd-price">'+(p.priceOnRequest?'<b style="color:var(--gold);font-size:1.25rem">السعر عند الطلب</b>':'<b class="num">'+money(pr)+'</b>'+(old>pr?'<s class="num">'+money(old)+'</s><span class="off">وفّر '+money(old-pr)+'</span>':''))+'</div>'
     +(minQty(p)>1?'<div class="pd-ship" style="background:#FFF4D6;color:#7A4E00">📦 أقل طلب لهذا المقاس: <b>'+minQty(p)+' حبات</b></div>':'')
+    +(instPrice(p)?'<div class="pd-ship" style="background:#E9F6EF;color:#16603C;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span>🗓️ أو بالتقسيط: <b class="num">'+INST_N+' دفعات × '+money(instPart(instPrice(p)))+'</b><br><small style="font-weight:700">الإجمالي '+money(instPrice(p))+' · داخل الخرطوم</small></span><button class="sbtn ok" style="height:34px;font-weight:900" data-id="'+esc(p.id)+'" onclick="openInst(this.dataset.id)">اطلب بالتقسيط</button></div>':'')
     +(p.outOfStock?'<div class="pd-ship" style="background:var(--bad-soft);color:var(--bad)">⏳ غير متوفر حالياً · راسلنا لنبلغك عند توفره</div>':isPausedP(p)?'<div class="pd-ship" style="background:var(--bad-soft);color:var(--bad)">⏸️ البيع متوقف مؤقتاً لخزانات '+esc(brandOf(p).name)+'<div style="margin-top:8px"><button class="sbtn wa" onclick="pdNotify()">💬 بلّغني عند العودة</button></div></div>':'<div class="pd-ship">'+ship+'</div>')
     +brandCardHtml(p)
     +brWhyHtml(p)
@@ -1994,7 +2029,7 @@ async function submitOrder(){
 function orderText(o){
   return "🛒 طلب "+o.id+"\n"+(o.items||[]).map(function(i){return "• "+i.name+" × "+i.qty;}).join("\n")
     +"\nالإجمالي: "+(o.priceOnRequest?"يُحدد عند التواصل":money(o.total))+(o.deliveryState==="later"?" + التوصيل":"")
-    +"\nالاسم: "+o.buyerName+"\nالموقع: "+o.buyerAddress+(o.mapUrl?"\n"+o.mapUrl:"")+"\nالدفع: "+(o.payment==="cod"?"عند الاستلام":"بنكك")+(o.shipKind==="state"?" (مقدماً بالمبلغ كاملاً - ولاية)":"");
+    +"\nالاسم: "+o.buyerName+"\nالموقع: "+o.buyerAddress+(o.mapUrl?"\n"+o.mapUrl:"")+"\nالدفع: "+(o.payment==="inst"?"تقسيط "+((o.inst&&o.inst.n)||3)+" دفعات":o.payment==="cod"?"عند الاستلام":"بنكك")+(o.shipKind==="state"?" (مقدماً بالمبلغ كاملاً - ولاية)":"");
 }
 function showSuccess(o){
   document.getElementById("ok-id").textContent=o.id;
@@ -2002,10 +2037,94 @@ function showSuccess(o){
   document.getElementById("ok-sum").innerHTML='<h3>🧾 ملخص الطلب</h3>'+(o.items||[]).map(function(i){return '<div class="sum-row"><span>'+esc(i.name)+' × '+i.qty+'</span><b class="num">'+(i.priceOnRequest?'عند الطلب':money(i.price*i.qty))+'</b></div>';}).join("")
     +'<div class="sum-row"><span>التوصيل</span>'+(o.deliveryState==="later"?'<span style="color:var(--gold);font-weight:800">يُحدد عند التأكيد</span>':o.deliveryFee?'<b class="num">'+money(o.deliveryFee)+'</b>':'<span class="free">مجاني</span>')+'</div>'
     +'<div class="sum-row t"><span>الإجمالي</span><span class="num">'+(o.priceOnRequest?'يُحدد عند التواصل':money(o.total))+'</span></div>'
+    +(o.payment==="inst"&&o.inst?'<div style="background:#E9F6EF;border-radius:10px;padding:8px 10px;margin-top:8px;font-size:0.84rem">🗓️ <b>بالتقسيط '+o.inst.n+' دفعات</b><br>'+(o.inst.parts||[]).map(function(x,i){return 'الدفعة '+(i+1)+': '+money(x.amt)+(i===0?' عند الاستلام':' بعد '+(i*INST_DAYS)+' يوماً');}).join("<br>")+'</div>':'')
     +'<div style="color:var(--muted);font-size:0.8rem;margin-top:6px">📍 '+esc(o.buyerAddress)+'</div>';
   var op=document.getElementById("ok-push"); if(op) op.innerHTML=pushBoxHtml(o.id);
   if(isOpen("pg-product")) hidePage("pg-product");
-  swapPage("pg-checkout","pg-success");
+  swapPage(isOpen("pg-inst")?"pg-inst":"pg-checkout","pg-success");
+}
+
+// ══════════════ التقسيط (10 ديسمبر 2026) ══════════════
+const INST_PLANS={gt:{v:{500:1350000,750:1800000,1000:2400000}}}, INST_N=3, INST_DAYS=30, INST_COMM=0.05, INST_MAXQ=2, INST_TERMS_V="t-2026-12-10";
+const INST_TERMS=[
+  "التقسيط متاح للطلبات داخل ولاية الخرطوم فقط.",
+  "الخزان للاستخدام الشخصي، وليس للتجارة أو إعادة البيع أو المضاربة، ولا يجوز بيعه أو نقله لطرف آخر قبل سداد آخر دفعة.",
+  "صورة إثبات شخصية سارية ورقم هاتف بديل، والتوصيل على عنوان السكن المكتوب في الطلب.",
+  "تُدفع الدفعة الأولى عند الاستلام، ويسلّم الزبون شيكين: شيكاً بقيمة الدفعة الثانية مؤرخاً بعد 30 يوماً، وشيكاً بقيمة الدفعة الثالثة مؤرخاً بعد 60 يوماً.",
+  "في حال العجز عن سداد أي دفعة في موعدها أو رجوع أي شيك، يحق للمنصة بعد إنذار الزبون استرجاع الخزان حتى لو تم تركيبه، ويُخصم من المبلغ المدفوع: تكلفة الفك والترحيل، وأجرة استخدام 10% من السعر النقدي عن كل شهر أو جزء منه، وتكلفة إصلاح أي تلف، ويُرد الباقي للزبون خلال 60 يوماً."
+];
+function instPrice(p){ if(!p||p.priceOnRequest||unavail(p)) return 0; var pl=INST_PLANS[bidOf(p)]; if(!pl) return 0; return ((isHoriz(p)?pl.h:pl.v)||{})[capOf(p)]||0; }
+function instPart(total){ return Math.round(total/INST_N); }
+function instAmts(total){ var a=instPart(total), L=[]; for(var i=0;i<INST_N;i++) L.push(i<INST_N-1?a:total-a*(INST_N-1)); return L; }
+var inPid="", inQty=1, inIdData="";
+function openInst(pid){
+  var p=prodById(pid); if(!instPrice(p)){ toast("التقسيط غير متاح لهذا الخزان"); return; }
+  inPid=pid; inQty=1; inIdData="";
+  var b=lsGet("rayan_buyer",{}), z=document.getElementById("in-zone"), city=(zones||[]).filter(function(x){return !isStateZ(x);});
+  z.innerHTML='<option value="">اختر منطقتك</option>'+city.map(function(x){return '<option value="'+esc(x.name)+'">'+esc(x.name)+'</option>';}).join("");
+  document.getElementById("in-name").value=b.name||""; document.getElementById("in-phone").value=b.phone?"0"+b.phone:"";
+  document.getElementById("in-phone2").value=""; document.getElementById("in-area").value=b.area||""; document.getElementById("in-landmark").value=b.landmark||"";
+  if(b.zone && city.some(function(x){return x.name===b.zone;})) z.value=b.zone;
+  document.getElementById("in-id").value=""; document.getElementById("in-id-prev").innerHTML=""; document.getElementById("in-agree").checked=false; document.getElementById("in-err").textContent="";
+  document.getElementById("in-terms").innerHTML=INST_TERMS.map(function(t){return '<li>'+esc(t)+'</li>';}).join("");
+  renderInst(); openPage("pg-inst");
+}
+function inQ(d){ if(d>0&&inQty>=INST_MAXQ){ toast("أقصى عدد بالتقسيط "+INST_MAXQ+" خزان"); return; } inQty=Math.max(1,Math.min(INST_MAXQ,inQty+d)); renderInst(); }
+function inZoneFee(){ var z=zoneByName(document.getElementById("in-zone").value); if(!z) return {pick:true}; if(z.fee===null||z.fee===""||z.fee===undefined) return {later:true}; return {fee:Number(z.fee)||0}; }
+function renderInst(){
+  var p=prodById(inPid); if(!p) return; var u=instPrice(p), total=u*inQty, cash=priceOf(p)*inQty, f=inZoneFee();
+  document.getElementById("in-prod").innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div><b>'+esc(fullName(p))+'</b><div style="font-size:0.8rem;color:var(--muted)">نقداً '+money(priceOf(p))+' · بالتقسيط <b style="color:var(--ink)">'+money(u)+'</b></div></div>'
+    +'<div class="qty" style="flex:none"><button type="button" onclick="inQ(1)">+</button><span id="in-q">'+inQty+'</span><button type="button" onclick="inQ(-1)">−</button></div></div>';
+  var A=instAmts(total), lbl=["عند الاستلام","بعد 30 يوماً من الاستلام","بعد 60 يوماً من الاستلام"];
+  var fee=f.fee||0;
+  document.getElementById("in-sched").innerHTML=A.map(function(a,i){ return '<div class="sum-row"><span>الدفعة '+(i+1)+' · '+lbl[i]+(i===0&&fee?' + التوصيل':'')+'</span><b class="num">'+money(a+(i===0?fee:0))+'</b></div>'; }).join("")
+    +'<div class="sum-row"><span>التوصيل</span>'+(f.pick?'<span style="color:var(--muted)">اختر منطقتك</span>':f.later?'<span style="color:var(--gold);font-weight:800">يُحدد عند التأكيد</span>':fee?'<b class="num">'+money(fee)+'</b>':'<span class="free">مجاني</span>')+'</div>'
+    +'<div class="sum-row t"><span>إجمالي التقسيط</span><span class="num">'+money(total+fee)+'</span></div>'
+    +'<div style="font-size:0.76rem;color:var(--muted);margin-top:4px">السعر نقداً: '+money(cash)+'. الدفعتان الثانية والثالثة بشيكين تسلّمهما عند الاستلام.</div>';
+}
+async function blobToData(b){ return await new Promise(function(res,rej){ var r=new FileReader(); r.onload=function(){res(r.result);}; r.onerror=rej; r.readAsDataURL(b); }); }
+async function instIdPick(inp){
+  var f=inp.files&&inp.files[0], pv=document.getElementById("in-id-prev"); inIdData="";
+  if(!f){ pv.innerHTML=""; return; }
+  pv.innerHTML='<span style="color:var(--muted);font-size:0.8rem">جاري تجهيز الصورة…</span>';
+  try{ var b=await compress(f,1100,0.6), d=await blobToData(b); if(d.length>700000){ b=await compress(f,800,0.5); d=await blobToData(b); }
+    if(d.length>850000||!/^data:image\//.test(d)){ pv.innerHTML='<span style="color:var(--bad);font-size:0.8rem">الصورة كبيرة جداً، صوّرها من جديد</span>'; return; }
+    inIdData=d; pv.innerHTML='<img src="'+d+'" style="max-width:160px;max-height:110px;border-radius:10px;border:1px solid var(--line)"> <span style="color:var(--ok);font-weight:800;font-size:0.82rem">✓ جاهزة</span>';
+  }catch(e){ pv.innerHTML='<span style="color:var(--bad);font-size:0.8rem">تعذر قراءة الصورة</span>'; }
+}
+var inSubmitting=false;
+async function submitInst(){
+  if(inSubmitting) return;
+  var e=document.getElementById("in-err"), btn=document.getElementById("in-submit"), p=prodById(inPid), u=instPrice(p);
+  if(!u){ e.textContent="التقسيط غير متاح لهذا الخزان الآن"; return; }
+  var g=function(id){ return document.getElementById(id).value.trim(); };
+  var name=g("in-name"), ph=toEn(g("in-phone")).replace(/\D/g,"").replace(/^0+/,"").replace(/^249/,""), ph2=toEn(g("in-phone2")).replace(/\D/g,"").replace(/^0+/,"").replace(/^249/,"");
+  var zone=g("in-zone"), area=g("in-area"), landmark=g("in-landmark");
+  if(name.split(/\s+/).length<2){ e.textContent="اكتب اسمك الكامل (اسمين على الأقل)"; document.getElementById("in-name").focus(); return; }
+  if(!/^\d{9}$/.test(ph)){ e.textContent="اكتب رقم هاتف سوداني صحيح"; document.getElementById("in-phone").focus(); return; }
+  if(!/^\d{9}$/.test(ph2)||ph2===ph){ e.textContent="اكتب رقماً بديلاً صحيحاً وغير رقمك"; document.getElementById("in-phone2").focus(); return; }
+  if(!inIdData){ e.textContent="أرفق صورة إثبات الشخصية"; return; }
+  if(!zone){ e.textContent="اختر منطقتك داخل الخرطوم"; document.getElementById("in-zone").focus(); return; }
+  if(!area){ e.textContent="اكتب عنوان السكن (الحي والمربع)"; document.getElementById("in-area").focus(); return; }
+  if(!document.getElementById("in-agree").checked){ e.textContent="اقرأ الشروط وضع علامة الموافقة"; return; }
+  e.textContent=""; inSubmitting=true; btn.disabled=true; btn.textContent="جاري إرسال الطلب…";
+  var f=inZoneFee(), fee=f.fee||0, total=u*inQty, id=newOrderId(), phone="+249"+ph, phone2="+249"+ph2, A=instAmts(total);
+  var items=[{productId:p.id,name:fullName(p),price:u,qty:inQty,capacity:capOf(p)||0,priceOnRequest:false,sellerId:p.sellerId||storeId||"",sellerName:storeName,cashPrice:priceOf(p)}];
+  var order={id:id,source:"tanks",status:"new",createdAt:Date.now(),date:new Date().toLocaleDateString("ar-EG"),
+    buyerName:name,buyerPhone:phone,buyerPhone2:phone2,city:zone,area:area,landmark:landmark,mapUrl:"",notes:"",
+    buyerAddress:[zone,area,landmark].filter(Boolean).join(" - "),payment:"inst",items:items,subtotal:total,deliveryFee:fee,deliveryState:f.later?"later":fee?"fee":"free",shipKind:"city",total:total+fee,priceOnRequest:false,
+    inst:{n:INST_N,total:total,cash:priceOf(p)*inQty,parts:A.map(function(a){return {amt:a,paidAt:0};}),cheques:false,terms:INST_TERMS_V,idDoc:"ID-"+id,agreedAt:Date.now()}};
+  var ref=await resolveRef(); if(ref) order.refCode=ref.code;
+  try{ await Promise.race([setDoc(doc(db,"orders",id),order),new Promise(function(_,rej){ setTimeout(function(){rej(new Error("timeout"));},12000); })]); }
+  catch(err){ inSubmitting=false; btn.disabled=false; btn.textContent="✓ أرسل طلب التقسيط"; e.textContent="تعذر إرسال الطلب، تحقق من الإنترنت وأعد المحاولة."; return; }
+  var idOk=true; try{ await setDoc(doc(db,"instDocs","ID-"+id),{id:"ID-"+id,orderId:id,img:inIdData,at:Date.now()}); }catch(x){ idOk=false; }
+  if(ref&&ref.mid){ var ct=custTag(name,phone,zone), tc=Math.round(total*INST_COMM);
+    setDoc(doc(db,"referrals",id),{id:id,code:ref.code,mid:ref.mid,subtotal:total,commission:instPart(tc),instComm:tc,instN:INST_N,items:items.map(function(i){return {name:i.name,qty:i.qty};}),priceOnRequest:false,status:"pending",orderStatus:"new",cust:ct.cust,ph3:ct.ph3,zone:ct.zone,createdAt:Date.now()}).catch(function(){}); }
+  lsSet("rayan_buyer",Object.assign(lsGet("rayan_buyer",{}),{name:name,cc:"+249",phone:ph,zone:zone,area:area,landmark:landmark}));
+  lastOrder={id:id,phone:ph,order:order}; lsSet("rayan_last_order",{id:id,phone:ph});
+  try{ notifyAdmin("🗓️ طلب تقسيط جديد "+id+"\n• "+items[0].name+" × "+inQty+"\nإجمالي التقسيط: "+money(total)+" ("+INST_N+" دفعات × "+money(A[0])+")"+(fee?" + التوصيل "+money(fee):"")+"\nالزبون: "+name+" - "+phone+"\nالبديل: "+phone2+"\nالعنوان: "+order.buyerAddress+(idOk?"\n🪪 صورة الإثبات مرفقة في اللوحة":"\n⚠️ لم تُحفظ صورة الإثبات")+(ref?"\n🤝 عن طريق مسوّق":""),ref?{orderId:id}:null); }catch(x){}
+  inSubmitting=false; btn.disabled=false; btn.textContent="✓ أرسل طلب التقسيط"; inIdData="";
+  showSuccess(order);
 }
 function openTrackLast(){ openTrack(lastOrder&&lastOrder.id); }
 function sendOrderWA(){ if(lastOrder&&lastOrder.order) openWA(orderText(lastOrder.order),true); else openWA("",true); }
@@ -2196,8 +2315,9 @@ function renderAdminIfOpen(){ if(!isOpen("pg-admin")) return; if(["settings","de
 window.__admRender=renderAdminIfOpen;
 function setAdmTab(t){ admTab=t; renderAdmin(); document.getElementById("pg-admin").scrollTop=0; }
 function renderAdmin(){
+  try{ instAutoRemind(); }catch(e){}
   var nNew=orders.filter(function(o){return o.status==="new";}).length, nQ=quotes.filter(function(q){return q.status!=="done";}).length;
-  var tabs=[["orders","📦 الطلبات",nNew],["products","💧 الخزانات",0],["factories","🏭 المصانع",0],["delivery","🚚 التوصيل",0],["settings","⚙️ الإعدادات",0],["reviews","⭐ التقييمات",allRevs.filter(function(r){return r.status==="pending";}).length+oldRegs.filter(function(r){return r.status==="pending";}).length],["quotes","🏗️ عروض الأسعار",nQ],["msgs","📣 الرسائل",0],["marketers","🤝 المسوّقون",mks.filter(function(m){return m.status==="pending"||(m.status==="approved"&&isPayReq(m));}).length],["stats","📊 الإحصائيات",0]];
+  var tabs=[["orders","📦 الطلبات",nNew],["products","💧 الخزانات",0],["factories","🏭 المصانع",0],["delivery","🚚 التوصيل",0],["settings","⚙️ الإعدادات",0],["reviews","⭐ التقييمات",allRevs.filter(function(r){return r.status==="pending";}).length+oldRegs.filter(function(r){return r.status==="pending";}).length],["inst","🗓️ الأقساط",orders.filter(instLate).length],["quotes","🏗️ عروض الأسعار",nQ],["msgs","📣 الرسائل",0],["marketers","🤝 المسوّقون",mks.filter(function(m){return m.status==="pending"||(m.status==="approved"&&isPayReq(m));}).length],["stats","📊 الإحصائيات",0]];
   document.getElementById("atabs").innerHTML=tabs.map(function(t){return '<button class="atab'+(admTab===t[0]?' on':'')+'" data-t="'+t[0]+'" onclick="setAdmTab(this.dataset.t)">'+t[1]+(t[2]?'<span class="dot">'+t[2]+'</span>':'')+'</button>';}).join("");
   var b=document.getElementById("adm-body");
   if(admTab==="orders") b.innerHTML=admOrders();
@@ -2208,6 +2328,7 @@ function renderAdmin(){
   else if(admTab==="settings") b.innerHTML=admSettings();
   else if(admTab==="reviews") b.innerHTML=admReviews();
   else if(admTab==="quotes") b.innerHTML=admQuotes();
+  else if(admTab==="inst") b.innerHTML=admInst();
   else if(admTab==="marketers") b.innerHTML=admMarketers();
   else b.innerHTML=admStats();
 }
@@ -2229,14 +2350,14 @@ function ordCard(o){
   var st=o.status||"new", nx=NEXT[st];
   var items=(o.items||[]).map(function(i){return '• '+esc(i.name)+' × '+i.qty+(i.priceOnRequest?' (عند الطلب)':' = '+money((i.price||0)*i.qty));}).join("<br>");
   return '<div class="ord s-'+esc(st)+'">'
-    +'<div class="oh"><b class="num" dir="ltr">'+esc(o.id)+'</b><span>'+(o.legacy?'<span class="st" style="background:#EEE7DC;color:#7A5A2B;margin-left:4px">🕓 قبل المنصة</span>':'')+((o.shipKind==="state"||isStateZ(zoneByName(o.city)))?'<span class="st" style="background:#E6F1FB;color:#1C5D99;margin-left:4px">🚛 ولاية</span>':'')+(o.byMk?'<span class="st" style="background:#F1E9FB;color:#6B3FA0;margin-left:4px">🤝 رفعه المسوّق</span>':o.manual?'<span class="st" style="background:#F1E9FB;color:#6B3FA0;margin-left:4px">✍️ يدوي</span>':'')+'<span class="st st-'+esc(st)+'">'+esc(ST_L[st]||st)+'</span></span></div>'
+    +'<div class="oh"><b class="num" dir="ltr">'+esc(o.id)+'</b><span>'+(o.legacy?'<span class="st" style="background:#EEE7DC;color:#7A5A2B;margin-left:4px">🕓 قبل المنصة</span>':'')+((o.shipKind==="state"||isStateZ(zoneByName(o.city)))?'<span class="st" style="background:#E6F1FB;color:#1C5D99;margin-left:4px">🚛 ولاية</span>':'')+(o.payment==="inst"?'<span class="st" style="background:#E9F6EF;color:#16603C;margin-left:4px">🗓️ تقسيط</span>':'')+(o.byMk?'<span class="st" style="background:#F1E9FB;color:#6B3FA0;margin-left:4px">🤝 رفعه المسوّق</span>':o.manual?'<span class="st" style="background:#F1E9FB;color:#6B3FA0;margin-left:4px">✍️ يدوي</span>':'')+'<span class="st st-'+esc(st)+'">'+esc(ST_L[st]||st)+'</span></span></div>'
     +'<div class="od">🕒 '+esc(fmtDate(o.createdAt))+'<br>👤 <b>'+esc(o.buyerName)+'</b> · <a href="tel:+'+waNum(o.buyerPhone)+'" dir="ltr" style="color:var(--water);font-weight:800">'+esc(o.buyerPhone)+'</a>'+(o.buyerPhone2?' · احتياطي <a href="tel:+'+waNum(o.buyerPhone2)+'" dir="ltr" style="color:var(--water);font-weight:800">'+esc(o.buyerPhone2)+'</a>':'')
     +'<br>📍 '+esc(o.buyerAddress||"")+(o.mapUrl?' · <a href="'+esc(o.mapUrl)+'" target="_blank" rel="noopener" style="color:var(--water);font-weight:800">الخريطة ↗</a>':'')
     +(o.notes?'<br>📝 '+esc(o.notes):'')
     +refLineHtml(o)+dupLineHtml(o)
     +'<div style="background:var(--bg);border-radius:10px;padding:8px 10px;margin-top:7px">'+items
     +'<br>🚚 التوصيل: '+(o.deliveryState==="later"?'<b style="color:var(--gold)">يُحدد</b>':o.deliveryFee?money(o.deliveryFee):'مجاني')
-    +'<br><b>الإجمالي: '+(o.priceOnRequest?'يُحدد':money(o.total))+'</b> · '+(o.payment==="bank"?'🏦 بنكك':'💵 عند الاستلام')+'</div></div>'
+    +'<br><b>الإجمالي: '+(o.priceOnRequest?'يُحدد':money(o.total))+'</b> · '+(o.payment==="inst"?'🗓️ تقسيط':o.payment==="bank"?'🏦 بنكك':'💵 عند الاستلام')+'</div>'+(o.payment==="inst"?instBoxHtml(o):'')+'</div>'
     +'<div class="oa">'+(nx?'<button class="sbtn '+nx[2]+'" data-id="'+esc(o.id)+'" data-s="'+nx[0]+'" onclick="setOrderStatus(this.dataset.id,this.dataset.s)">'+nx[1]+'</button>':'')
     +'<button class="sbtn wa" data-id="'+esc(o.id)+'" onclick="waCustomer(this.dataset.id)">💬 واتساب الزبون</button>'
     +(st!=="cancelled"&&st!=="delivered"?'<button class="sbtn" data-id="'+esc(o.id)+'" onclick="editOrder(this.dataset.id)">✏️ تعديل</button>':'')
@@ -2247,8 +2368,92 @@ function ordCard(o){
 }
 async function setOrderStatus(id,s){
   var up={status:s,statusAt:Date.now()}; if(s==="delivered") up.deliveredAt=Date.now();
+  var o0=orders.find(function(x){return x.id===id;});
+  if(s==="delivered" && o0 && o0.payment==="inst" && o0.inst){ var ii=JSON.parse(JSON.stringify(o0.inst)); if(ii.parts&&ii.parts[0]&&!ii.parts[0].paidAt) ii.parts[0].paidAt=up.deliveredAt; ii.startAt=up.deliveredAt; up.inst=ii; }
   try{ await updateDoc(doc(db,"orders",id),up); toast("تم: "+ST_L[s]); syncRefStatus(id,s); pushOrderStatus(id,s); if(s==="delivered"){ setTimeout(function(){ openDelivery(id); },350); var od=orders.find(function(x){return x.id===id;}); if(od) ogForOrder(od); } }
   catch(e){ toast("تعذر التحديث، تأكد من الدخول"); }
+}
+
+// ── الأقساط في لوحة المالك ──
+function instDue(o,i){ var st=(o.inst&&o.inst.startAt)||o.deliveredAt||0; return st?st+i*INST_DAYS*864e5:0; }
+function instPaidN(o){ return ((o.inst&&o.inst.parts)||[]).filter(function(x){return x.paidAt;}).length; }
+function instNext(o){ var P=(o.inst&&o.inst.parts)||[]; for(var i=0;i<P.length;i++) if(!P[i].paidAt) return i; return -1; }
+function instLate(o){ if(!o.inst||o.inst.repo||o.status!=="delivered") return false; var i=instNext(o); return i>=0 && instDue(o,i) && Date.now()>instDue(o,i)+864e5; }
+function fmtDay(t){ return t?new Date(t).toLocaleDateString("ar-EG",{day:"numeric",month:"long"}):""; }
+function instBoxHtml(o){
+  var I=o.inst||{}, P=I.parts||[], dl=o.status==="delivered", nx=instNext(o);
+  var rows=P.map(function(x,i){ var due=instDue(o,i), late=dl&&!x.paidAt&&!I.repo&&due&&Date.now()>due+864e5;
+    return '<div class="sum-row" style="align-items:center"><span>الدفعة '+(i+1)+' · <b class="num">'+money(x.amt)+'</b><br><small style="color:'+(x.paidAt?'var(--ok)':late?'var(--bad)':'var(--muted)')+';font-weight:800">'+(x.paidAt?'✓ استُلمت '+esc(fmtDay(x.paidAt)):!dl?(i===0?'عند الاستلام':'بعد '+(i*INST_DAYS)+' يوماً من التسليم'):(late?'⚠️ متأخرة · كانت ':'تستحق ')+esc(fmtDay(due)))+'</small></span>'
+      +(dl&&!I.repo?(x.paidAt?(i>0?'<button class="sbtn" data-id="'+esc(o.id)+'" data-i="'+i+'" onclick="instUnpay(this.dataset.id,+this.dataset.i)">↩</button>':''):'<button class="sbtn ok" data-id="'+esc(o.id)+'" data-i="'+i+'" onclick="instPay(this.dataset.id,+this.dataset.i)">✓ استلمت</button>'):'')+'</div>'; }).join("");
+  var paid=P.reduce(function(s,x){return s+(x.paidAt?numIn(x.amt):0);},0);
+  return '<div style="background:#F2FAF5;border:1px solid #CBE8D6;border-radius:12px;padding:8px 10px;margin-top:7px">'
+    +'<div style="display:flex;justify-content:space-between;gap:6px;font-weight:900"><span>🗓️ تقسيط '+(I.n||P.length)+' دفعات · نقداً كان '+money(I.cash||0)+'</span><span class="num" style="color:var(--ok)">'+money(paid)+' / '+money(I.total||0)+'</span></div>'
+    +(I.repo?'<div style="color:var(--bad);font-weight:900;margin:4px 0">↩️ تم استرجاع الخزان '+esc(fmtDay(I.repo))+'</div>':'')
+    +rows
+    +'<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">'
+    +'<button class="sbtn blue" data-d="'+esc(I.idDoc||"")+'" onclick="instShowId(this.dataset.d)">🪪 صورة الإثبات</button>'
+    +'<button class="sbtn'+(I.cheques?' ok':'')+'" data-id="'+esc(o.id)+'" onclick="instCheques(this.dataset.id)">'+(I.cheques?'✓ استلمت الشيكين':'☐ استلمت الشيكين؟')+'</button>'
+    +(dl&&!I.repo&&nx>0?'<button class="sbtn wa" data-id="'+esc(o.id)+'" onclick="instRemind(this.dataset.id)">💬 ذكّره بالدفعة '+(nx+1)+'</button>':'')
+    +(dl&&!I.repo&&nx>=0?'<button class="sbtn bad" data-id="'+esc(o.id)+'" onclick="instRepo(this.dataset.id)">↩️ استرجاع الخزان</button>':'')
+    +'</div></div>';
+}
+async function instSave(o,ii){ try{ await updateDoc(doc(db,"orders",o.id),{inst:ii,instUpdatedAt:Date.now()}); return true; }catch(e){ toast("تعذر الحفظ، تأكد من الدخول"); return false; } }
+async function instPay(id,i){
+  var o=orders.find(function(x){return x.id===id;}); if(!o||!o.inst) return;
+  if(!confirm("تأكيد استلام الدفعة "+(i+1)+" ("+money(o.inst.parts[i].amt)+")؟")) return;
+  var ii=JSON.parse(JSON.stringify(o.inst)); ii.parts[i].paidAt=Date.now();
+  if(!(await instSave(o,ii))) return; toast("✓ سُجّلت الدفعة "+(i+1));
+  var r=refs.find(function(x){return x.id===id;});
+  if(r && r.mid && r.status!=="void" && i>0){ var tc=numIn(r.instComm)||Math.round(numIn(r.subtotal)*INST_COMM), n=r.instN||INST_N, part=i<n-1?instPart(tc):tc-instPart(tc)*(n-1);
+    try{ await setDoc(doc(db,"referrals",id+"-P"+(i+1)),{id:id+"-P"+(i+1),parentId:id,instPart:i+1,instN:n,code:r.code,mid:r.mid,subtotal:numIn(r.subtotal),commission:part,items:r.items||[],priceOnRequest:false,status:"delivered",orderStatus:"delivered",deliveredAt:Date.now(),cust:r.cust||"",ph3:r.ph3||"",zone:r.zone||"",createdAt:Date.now()});
+      mkSubsOf(r.mid).length && pushSend(mkSubsOf(r.mid).map(function(sub){return {sub:sub,title:"💰 عمولة جديدة مستحقة",body:"استُلمت الدفعة "+(i+1)+" من "+n+" لزبونك · عمولتك "+money(part),url:"/?m=1",tag:"mk-"+id+"-"+i};})).catch(function(){});
+    }catch(e){ toast("⚠️ لم تُسجّل عمولة المسوّق لهذه الدفعة"); } }
+}
+async function instUnpay(id,i){
+  var o=orders.find(function(x){return x.id===id;}); if(!o||!o.inst) return;
+  var pr=refs.find(function(x){return x.id===id+"-P"+(i+1);}); if(pr && pr.status==="paid"){ toast("عمولة هذه الدفعة صُرفت للمسوّق، لا يمكن التراجع"); return; }
+  if(!confirm("إلغاء تسجيل استلام الدفعة "+(i+1)+"؟")) return;
+  var ii=JSON.parse(JSON.stringify(o.inst)); ii.parts[i].paidAt=0; if(!(await instSave(o,ii))) return;
+  if(pr) deleteDoc(doc(db,"referrals",pr.id)).catch(function(){}); toast("تم التراجع");
+}
+async function instCheques(id){ var o=orders.find(function(x){return x.id===id;}); if(!o||!o.inst) return; var ii=JSON.parse(JSON.stringify(o.inst)); ii.cheques=!ii.cheques; ii.chequesAt=ii.cheques?Date.now():0; if(await instSave(o,ii)) toast(ii.cheques?"✓ سُجّل استلام الشيكين":"أُلغي"); }
+async function instRepo(id){
+  var o=orders.find(function(x){return x.id===id;}); if(!o||!o.inst) return;
+  if(!confirm("تسجيل استرجاع الخزان من الزبون؟ تتوقف بقية الدفعات وعمولتها.")) return;
+  var ii=JSON.parse(JSON.stringify(o.inst)); ii.repo=Date.now(); if(await instSave(o,ii)) toast("سُجّل الاسترجاع. احسب المبلغ المسترد حسب البند 5 من الشروط.");
+}
+function instRemind(id){
+  var o=orders.find(function(x){return x.id===id;}); if(!o||!o.inst) return; var i=instNext(o); if(i<0) return;
+  var due=instDue(o,i), msg="السلام عليكم "+firstName(o.buyerName)+"،\nمعك منصة الريان لخزانات المياه 💧\nتذكير: الدفعة رقم "+(i+1)+" من قسط خزانك (طلب "+o.id+") بمبلغ "+money(o.inst.parts[i].amt)+(due?"\nموعدها: "+fmtDay(due):"")+"\nشكراً لالتزامك 🌹";
+  var url="https://wa.me/"+waNum(o.buyerPhone)+"?text="+encodeURIComponent(msg); var w=window.open(url,"_blank"); if(!w) location.href=url;
+}
+async function instShowId(docId){
+  if(!docId){ toast("لا توجد صورة"); return; }
+  try{ var s=await getDoc(doc(db,"instDocs",docId)); if(!s.exists()){ toast("لم تُحفظ صورة الإثبات لهذا الطلب"); return; }
+    var ov=document.createElement("div"); ov.style.cssText="position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:9999;display:flex;align-items:center;justify-content:center;padding:14px";
+    ov.innerHTML='<img src="'+s.data().img+'" style="max-width:100%;max-height:100%;border-radius:10px">'; ov.onclick=function(){ ov.remove(); }; document.body.appendChild(ov);
+  }catch(e){ toast("تعذر فتح الصورة"); }
+}
+var instAutoDone=false;
+function instAutoRemind(){
+  if(instAutoDone||!isAdmin||!orders.length) return; instAutoDone=true;
+  orders.filter(function(o){return o.payment==="inst"&&o.inst&&o.status==="delivered"&&!o.inst.repo;}).forEach(function(o){
+    var i=instNext(o); if(i<=0) return; var due=instDue(o,i); if(!due) return;
+    var left=due-Date.now(); if(left>3*864e5||left<-864e5) return;
+    var ii=JSON.parse(JSON.stringify(o.inst)); if(ii.parts[i].remindedAt) return;
+    var subs=pushSubsL.filter(function(x){return x.orderId===o.id;});
+    if(!subs.length) return;
+    pushSend(subs.map(function(x){return {sub:subOf(x),title:"🗓️ تذكير بموعد القسط",body:"الدفعة "+(i+1)+" بمبلغ "+money(ii.parts[i].amt)+" موعدها "+fmtDay(due)+" · طلب "+o.id,url:"/?track="+o.id,tag:"inst-"+o.id+"-"+i};})).then(function(){ ii.parts[i].remindedAt=Date.now(); updateDoc(doc(db,"orders",o.id),{inst:ii}).catch(function(){}); }).catch(function(){});
+  });
+}
+function admInst(){
+  var L=orders.filter(function(o){return o.payment==="inst"&&o.inst&&o.status!=="cancelled";});
+  var late=L.filter(instLate), wk=Date.now()+7*864e5;
+  var col=0, rem=0, week=0; L.forEach(function(o){ (o.inst.parts||[]).forEach(function(x,i){ if(x.paidAt) col+=numIn(x.amt); else if(!o.inst.repo){ rem+=numIn(x.amt); var d=instDue(o,i); if(o.status==="delivered"&&d&&d<=wk) week+=numIn(x.amt); } }); });
+  var kp=function(t,v,c){ return '<div class="card" style="flex:1;min-width:140px;margin:0;text-align:center"><div style="font-size:0.78rem;color:var(--muted);font-weight:800">'+t+'</div><b class="num" style="font-size:1.05rem;color:'+(c||'var(--ink)')+'">'+v+'</b></div>'; };
+  var sorted=L.slice().sort(function(a,b){ return (instLate(b)?1:0)-(instLate(a)?1:0) || (b.createdAt||0)-(a.createdAt||0); });
+  return '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px">'+kp("طلبات التقسيط",L.length)+kp("المحصّل",money(col),"var(--ok)")+kp("المتبقي",money(rem))+kp("يستحق خلال 7 أيام",money(week),"var(--gold)")+kp("متأخرة",late.length,late.length?"var(--bad)":"")+'</div>'
+    +(sorted.length?sorted.map(ordCard).join(""):'<div class="card" style="color:var(--muted)">لا توجد طلبات تقسيط بعد.</div>');
 }
 function cancelOrder(id){ if(confirm("إلغاء هذا الطلب؟")) setOrderStatus(id,"cancelled"); }
 function waCustomer(id){
@@ -2685,7 +2890,7 @@ function fmtDT(t){ if(!t) return ""; try{ return new Date(t).toLocaleString("ar-
 function mkCustSig(x){ return x.t==="o"?[x.r.orderStatus||"new",x.r.status||""].join("|"):"c|"+(x.c.result||"")+"|"+(x.c.orderId||""); }
 function mkCustItems(){
   var used={}; myRefs.forEach(function(r){ if(r.contactId) used[r.contactId]=1; });
-  var L=myRefs.map(function(r){ var sa=r.stageAt||{}, last=Math.max(r.createdAt||0,sa.confirmed||0,sa.shipping||0,sa.delivered||0,sa.cancelled||0,r.deliveredAt||0);
+  var L=myRefs.filter(function(r){return !r.parentId;}).map(function(r){ var sa=r.stageAt||{}, last=Math.max(r.createdAt||0,sa.confirmed||0,sa.shipping||0,sa.delivered||0,sa.cancelled||0,r.deliveredAt||0);
     var os=r.orderStatus||"new", g=r.status==="void"||os==="cancelled"?"void":(os==="delivered"||r.status==="delivered"||r.status==="paid")?"done":"active";
     return {t:"o",id:r.id,r:r,g:g,last:last}; });
   myContactsL.forEach(function(c){ if(c.orderId||used[c.id]) return; L.push({t:"c",id:c.id,c:c,g:c.result==="no"?"void":"contact",last:c.at||0}); });
@@ -2717,6 +2922,7 @@ function mkCustHtml(){
       +(meta?'<div style="font-size:0.78rem;color:var(--muted)">'+meta+'</div>':'')
       +'<div style="font-size:0.8rem;margin-top:3px">'+esc((r.items||[]).map(function(i){return i.name+" × "+i.qty;}).join("، "))+' <span style="color:var(--muted)">· طلب '+esc(r.id)+'</span></div>'
       +'<div style="font-size:0.78rem;line-height:1.9;margin-top:6px;border-right:3px solid var(--line);padding-right:8px">'+tl+'</div>'
+      +(r.instN?(function(){ var P=myRefs.filter(function(x){return x.parentId===r.id;}), got=(r.status==="delivered"||r.status==="paid"?1:0)+P.length, earned=(got?numIn(r.commission):0)+P.reduce(function(a,x){return a+numIn(x.commission);},0); return '<div style="font-size:0.78rem;background:#E9F6EF;color:#16603C;border-radius:9px;padding:5px 8px;margin-top:6px;font-weight:800">🗓️ تقسيط: استُلمت '+got+' من '+r.instN+' دفعات · عمولة مستحقة '+money(earned)+' من '+money(numIn(r.instComm))+(got<r.instN&&r.status!=="void"?'<br><span style="font-weight:700">الباقي معلّق حتى استلام الدفعات</span>':'')+'</div>'; })():'')
       +'<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:6px"><span class="st '+s.c+'">العمولة: '+esc(s.l)+'</span><b class="num" style="white-space:nowrap">'+(r.priceOnRequest&&!numIn(r.commission)?'تُحدد':money(r.commission))+'</b></div>'
       +((r.status==="delivered"||r.status==="paid")?'<button class="sbtn ok" style="height:26px;padding:0 9px;font-size:0.72rem;margin-top:6px" data-id="'+esc(r.id)+'" onclick="openMkDelivery(this.dataset.id)">📨 الإشعار</button>':'')+'</div>';
   }).join(""):'<div style="color:var(--muted);font-size:0.86rem">'+(all.length?'لا يوجد زبائن في هذا القسم.':'لا يوجد زبائن بعد. شارك رابطك وابدأ 🚀')+'</div>';
