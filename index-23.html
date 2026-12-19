@@ -252,7 +252,7 @@ a{color:inherit;text-decoration:none}
 
 /* footer */
 .foot{background:var(--navy);color:#C9D5EA;margin-top:34px;padding:28px 0 110px}
-.foot-grid{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:22px}
+.foot-grid{display:grid;grid-template-columns:1.3fr 1fr 1fr 1.1fr;gap:22px}
 @media(max-width:760px){.foot-grid{grid-template-columns:1fr}}
 .foot h4{color:#fff;font-weight:900;font-size:0.98rem;margin-bottom:8px}
 .foot p,.foot li{font-size:0.84rem;line-height:1.9}
@@ -485,6 +485,7 @@ textarea.inp{height:auto;min-height:84px;padding:11px 13px;resize:vertical;line-
     </div>
     <div class="hdr-actions">
       <a class="hbtn" id="hdr-call" href="tel:+249128781247" aria-label="اتصل بنا">📞<span class="hide-sm">اتصل</span></a>
+      <button class="hbtn" id="hdr-acc" onclick="openAcc()" aria-label="حسابي">👤<span class="hide-sm">حسابي</span></button>
       <button class="hbtn" onclick="openTrack()" aria-label="تتبّع طلبي">📦<span class="hide-sm">طلبي</span></button>
       <button class="hbtn gold" onclick="openCheckout()" aria-label="سلة الطلب">🛒<span class="cnt hidden" id="hdr-cnt">0</span></button>
     </div>
@@ -567,6 +568,19 @@ textarea.inp{height:auto;min-height:84px;padding:11px 13px;resize:vertical;line-
     </div>
   </section>
 
+  <!-- برنامج المسوّقين -->
+  <section class="sec" id="mk-promo">
+    <div style="background:linear-gradient(135deg,#0E2A5C,#16408A);color:#fff;border-radius:20px;padding:18px 16px;box-shadow:0 10px 26px rgba(14,42,92,.22)">
+      <div style="display:flex;align-items:center;gap:10px"><div style="font-size:2rem">💰</div><div><h2 style="margin:0;font-size:1.2rem;color:#fff">سوّق معنا واكسب</h2><div style="font-size:0.84rem;opacity:.85">بدون رأس مال · من جوالك</div></div></div>
+      <div style="display:flex;gap:6px;margin:14px 0 12px;text-align:center;font-size:0.8rem;font-weight:800">
+        <div style="flex:1;background:rgba(255,255,255,.1);border-radius:12px;padding:9px 4px"><div style="font-size:1.25rem">①</div>انضم مجاناً</div>
+        <div style="flex:1;background:rgba(255,255,255,.1);border-radius:12px;padding:9px 4px"><div style="font-size:1.25rem">②</div>شارك رابطك</div>
+        <div style="flex:1;background:rgba(255,255,255,.1);border-radius:12px;padding:9px 4px"><div style="font-size:1.25rem">③</div>اكسب عمولة على كل خزان</div>
+      </div>
+      <div style="display:flex;gap:8px"><button class="btn btn-gold" style="flex:1;height:46px" onclick="openJoin()">✨ انضم الآن</button><button class="btn" id="mk-promo-in" style="flex:1;height:46px;background:#fff;color:#0E2A5C" onclick="openMkEntry()">لدي حساب – دخول</button></div>
+    </div>
+  </section>
+
   <!-- آراء الزبائن -->
   <section class="sec hidden" id="gal-sec">
     <div class="sec-h"><div><h2>📸 خزانات ركّبناها</h2><p>صور من زبائننا بعد التركيب</p></div></div>
@@ -614,6 +628,11 @@ textarea.inp{height:auto;min-height:84px;padding:11px 13px;resize:vertical;line-
           <li><a href="javascript:void(0)" onclick="openQuote()">🏗️ عرض سعر للكميات</a></li>
           <li><a href="javascript:void(0)" onclick="installApp()">📲 حمّل التطبيق</a></li>
         </ul>
+      </div>
+      <div>
+        <h4>🤝 برنامج المسوّقين</h4>
+        <p>اكسب عمولة على كل خزان يُباع عن طريقك. التسجيل مجاني.</p>
+        <div style="display:flex;gap:7px;flex-wrap:wrap;margin-top:8px"><button class="btn btn-gold" style="height:38px;padding:0 14px;font-size:0.84rem" onclick="openJoin()">✨ انضم الآن</button><button class="btn" style="height:38px;padding:0 14px;font-size:0.84rem;background:rgba(255,255,255,.12);color:#fff" onclick="openMkEntry()">🤝 دخول المسوّقين</button></div>
       </div>
     </div>
     <div class="copy">© <span id="yr"></span> منصة الريان لخزانات المياه · جميع الحقوق محفوظة</div>
@@ -837,7 +856,7 @@ textarea.inp{height:auto;min-height:84px;padding:11px 13px;resize:vertical;line-
     <h2 style="text-align:center;font-weight:900;font-size:1.2rem;margin-bottom:14px">صفحة المسوّق</h2>
     <div class="card">
       <div class="fld"><label>رقم الواتساب المسجّل</label><div class="phone-row"><select class="inp" id="ml-cc"><option value="+249">🇸🇩 +249</option><option value="+966">🇸🇦 +966</option><option value="+971">🇦🇪 +971</option><option value="+20">🇪🇬 +20</option></select><input class="inp" id="ml-phone" inputmode="tel" placeholder="912345678"></div></div>
-      <div class="fld"><label>الرمز السري</label><input class="inp" id="ml-pin" type="password" inputmode="numeric" dir="ltr" style="text-align:left"></div>
+      <div class="fld"><label>الرمز السري</label><div style="position:relative"><input class="inp" id="ml-pin" type="password" inputmode="numeric" dir="ltr" style="text-align:left;padding-right:46px"><button type="button" aria-label="إظهار الرمز" onclick="var i=document.getElementById('ml-pin');i.type=i.type==='password'?'text':'password';this.textContent=i.type==='password'?'👁':'🙈'" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:0;font-size:1.15rem;padding:6px">👁</button></div></div>
       <div class="err" id="ml-err"></div>
       <button class="btn btn-navy btn-block" id="ml-submit" onclick="mLogin()">دخول</button>
     </div>
@@ -1058,7 +1077,7 @@ textarea.inp{height:auto;min-height:84px;padding:11px 13px;resize:vertical;line-
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import { getFirestore, collection, doc, setDoc, updateDoc, deleteDoc, getDoc, onSnapshot, query, orderBy, limit, where, increment } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
-import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, setPersistence, browserSessionPersistence, inMemoryPersistence, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, setPersistence, browserSessionPersistence, browserLocalPersistence, inMemoryPersistence, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyC7-MKB7Ix3k0gA7tGxCXNFaty5IQ-U3Xg",
@@ -1072,7 +1091,7 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
 const auth = getAuth(app);
-setPersistence(auth, browserSessionPersistence).catch(function(){});
+// المالك: جلسة المتصفح فقط (تُضبط عند دخوله). المسوّق: يبقى مسجّلاً على جواله حتى يضغط «خروج» (19 ديسمبر 2026)
 
 // ══════════════ أدوات عامة ══════════════
 const PLATFORM_WA="249128781247";
@@ -2278,6 +2297,7 @@ async function ownerLogin(){
   if(/^(mkt|office|bidder)-/i.test(em)){ err.textContent="هذا ليس حساب المالك"; return; }
   err.textContent=""; btn.disabled=true; btn.textContent="جاري التحقق…";
   try{
+    try{ await setPersistence(auth, browserSessionPersistence); }catch(x){}
     await signInWithEmailAndPassword(auth,em,pw);
     lsSet(OW_LOCK,{}); lsSet(OW_MAIL,em);
     isAdmin=true; startAdmin();
@@ -2300,7 +2320,7 @@ function ownerLogout(){
   history.back(); toast("تم تسجيل الخروج");
 }
 function adminExit(){ history.back(); }
-onAuthStateChanged(auth,function(u){
+onAuthStateChanged(auth,function(u){ setTimeout(function(){ try{ syncAccBtn(); }catch(e){} },0);
   if(u && /^mkt-/i.test(u.email||"")){ startMk(u.uid); if(mkWant || new URLSearchParams(location.search).get("m") || isOpen("pg-mlogin")){ mkWant=false; openMDash(); } return; }
   if(!u && mkUnsub.length){ stopMk(); }
   var ok=!!(u && u.email && !/^(office|bidder|mkt)-/i.test(u.email));
@@ -2869,13 +2889,39 @@ async function submitJoin(){
 // ── دخول المسوّق وصفحته ──
 var meMk=null, myRefs=[], myStats={clicks:0}, myPays=[], myContacts=0, myContactsL=[], mkUnsub=[], mkWant=false, mkCFk="all", mkSeenBase=null;
 const ORD_STAGE={new:"🆕 طلب جديد",confirmed:"✓ تم تأكيد الطلب",shipping:"🚚 في الطريق للزبون",delivered:"✅ تم التسليم",cancelled:"✕ ملغي"};
-function openMLogin(){ document.getElementById("ml-err").textContent=""; if(auth.currentUser && /^mkt-/i.test(auth.currentUser.email||"")){ openMDash(); return; } if(isOpen("pg-join")) swapPage("pg-join","pg-mlogin"); else openPage("pg-mlogin"); }
+
+// ── دخول المسوّقين من داخل المنصة (19 ديسمبر 2026) ──
+function isMkUser(){ return !!(auth.currentUser && /^mkt-/i.test(auth.currentUser.email||"")); }
+function openMkEntry(){ closeAcc(); if(isMkUser()) openMDash(); else openMLogin(); }
+function closeAcc(){ var o=document.getElementById("acc-sheet"); if(o) o.remove(); }
+function openAcc(){
+  closeAcc(); var mk=isMkUser();
+  var it=function(ic,t,sub,fn){ return '<button type="button" onclick="'+fn+'" style="display:flex;align-items:center;gap:12px;width:100%;text-align:right;background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:8px;font:inherit;color:var(--ink)"><span style="font-size:1.5rem">'+ic+'</span><span style="flex:1"><b style="display:block">'+t+'</b><small style="color:var(--muted)">'+sub+'</small></span><span style="color:var(--muted)">‹</span></button>'; };
+  var ov=document.createElement("div"); ov.id="acc-sheet";
+  ov.style.cssText="position:fixed;inset:0;z-index:300;background:rgba(10,20,40,.45);display:flex;align-items:flex-end;justify-content:center";
+  ov.onclick=function(e){ if(e.target===ov) closeAcc(); };
+  ov.innerHTML='<div style="background:var(--bg,#F5F8FC);width:100%;max-width:520px;border-radius:22px 22px 0 0;padding:10px 14px 22px;box-shadow:0 -10px 30px rgba(0,0,0,.18)">'
+    +'<div style="width:42px;height:5px;background:#CBD5E1;border-radius:9px;margin:2px auto 12px"></div>'
+    +'<h3 style="margin:0 0 12px;font-size:1.05rem">👤 حسابي</h3>'
+    +it("📦","تتبّع طلبي","اعرف أين وصل طلبك","closeAcc();openTrack()")
+    +(mk?it("🤝","صفحتي كمسوّق","روابطك وطلبات زبائنك وعمولتك","openMkEntry()"):it("🤝","دخول المسوّقين","برقم واتسابك والرمز السري","openMkEntry()")+it("✨","انضم كمسوّق واكسب عمولة","التسجيل مجاني ومن جوالك","closeAcc();openJoin()"))
+    +'<button type="button" onclick="closeAcc()" class="btn btn-block" style="margin-top:4px;background:#fff;border:1px solid var(--line);height:44px">إغلاق</button></div>';
+  document.body.appendChild(ov);
+}
+function syncAccBtn(){
+  var mk=isMkUser(), b=document.getElementById("hdr-acc"), pi=document.getElementById("mk-promo-in");
+  if(b) b.innerHTML=mk?'🤝<span class="hide-sm">صفحتي</span><span style="position:absolute;top:5px;left:5px;width:8px;height:8px;border-radius:50%;background:#22C55E;box-shadow:0 0 0 2px #0E2A5C"></span>':'👤<span class="hide-sm">حسابي</span>';
+  if(b) b.setAttribute("aria-label",mk?"صفحتي كمسوّق":"حسابي");
+  if(pi) pi.textContent=mk?"🤝 صفحتي":"لدي حساب – دخول";
+}
+window.openAcc=openAcc; window.closeAcc=closeAcc; window.openMkEntry=openMkEntry;
+function openMLogin(){ document.getElementById("ml-err").textContent=""; try{ var sv=lsGet("rayan_mk_ph",null); if(sv&&sv.ph&&!document.getElementById("ml-phone").value){ document.getElementById("ml-phone").value="0"+sv.ph; if(sv.cc) document.getElementById("ml-cc").value=sv.cc; } }catch(x){} if(auth.currentUser && /^mkt-/i.test(auth.currentUser.email||"")){ openMDash(); return; } if(isOpen("pg-join")) swapPage("pg-join","pg-mlogin"); else openPage("pg-mlogin"); }
 async function mLogin(){
   var e=document.getElementById("ml-err"), btn=document.getElementById("ml-submit");
   var ph=toEn(document.getElementById("ml-phone").value).replace(/\D/g,"").replace(/^0+/,""), phone=document.getElementById("ml-cc").value+ph, pin=toEn(document.getElementById("ml-pin").value);
   if(!/^\d{7,13}$/.test(ph)||!pin){ e.textContent="اكتب رقمك والرمز السري"; return; }
   e.textContent=""; btn.disabled=true; btn.textContent="جاري الدخول…";
-  try{ mkWant=true; await signInWithEmailAndPassword(auth,mkEmail(phone),pin); document.getElementById("ml-pin").value=""; }
+  try{ mkWant=true; try{ await setPersistence(auth, browserLocalPersistence); }catch(x){} await signInWithEmailAndPassword(auth,mkEmail(phone),pin); document.getElementById("ml-pin").value=""; lsSet("rayan_mk_ph",{cc:document.getElementById("ml-cc").value,ph:ph}); }
   catch(err){ mkWant=false; var c=(err&&err.code)||""; e.textContent=c==="auth/too-many-requests"?"محاولات كثيرة، انتظر قليلاً":c==="auth/network-request-failed"?"تحقق من الإنترنت":"الرقم أو الرمز السري غير صحيح"; }
   btn.disabled=false; btn.textContent="دخول";
 }
