@@ -1592,10 +1592,12 @@ const BR_INFO={
     more:'⚪ <b>الداخلية بيضاء:</b> لرؤية نقاء المياه داخل الخزان.<br>⚫ <b>الوسطى سوداء:</b> تمنع اختراق الضوء فلا تتكوّن الطحالب.<br>🔵 <b>الخارجية بلون الخزان:</b> مقاومة للأشعة فوق البنفسجية لعمر أطول.<br>🛢️ لا يتآكل، ويصلح أيضاً لحفظ المواد البترولية وبعض المواد الكيميائية.<br>🏆 خزان 20,000 لتر هو أكبر خزان بلاستيكي في السودان.',
     spec:{layers:"3",warranty:"10 سنوات ضد عيوب الصناعة",material:"بولي إيثيلين نقي 100% (بدون إسكراب)"},open:"40",
     dim:{v:{100:{l:53,w:53,h:45},150:{l:53,w:55,h:65},250:{h:90,d:65},500:{h:100,d:89},750:{h:110,d:102},1000:{h:123,d:113},1500:{h:137,d:128},2000:{h:150,d:137},3000:{h:173,d:158},4000:{h:183,d:173},5000:{h:194,d:185},7500:{h:235,d:230},10000:{h:300,d:215},15000:{h:310,d:257},20000:{h:350,d:280,o:"54"}},
-         h:{500:{l:118,w:83,h:92},750:{l:118,w:94,h:102},1000:{l:133,w:103,h:109},1500:{l:173,w:114,h:123},2000:{l:185,w:127,h:136}}}}
+         h:{500:{l:118,w:83,h:92},750:{l:118,w:94,h:102},1000:{l:133,w:103,h:109},1500:{l:173,w:114,h:123},2000:{l:185,w:127,h:136}}}},
+  // الثريا: الأبعاد من ورقة المصنع (20 ديسمبر 2026) — 5000 لتر بانتظار تأكيد القطر (مكتوب 148)
+  thuraya:{spec:{},open:"",dim:{v:{500:{h:100,d:76},1000:{h:128,d:94},2000:{h:156,d:127},3000:{h:181,d:147},10000:{h:280,d:214}},h:{}}}
 };
 function brWhyHtml(p){
-  var I=BR_INFO[bidOf(p)]; if(!I) return "";
+  var I=BR_INFO[bidOf(p)]; if(!I||!I.why) return "";
   return '<div class="card why"><h3>'+I.title+'</h3><div style="font-size:0.8rem;color:#8A5A00;font-weight:800">'+I.slogan+'</div><div class="why-g">'+I.why.map(function(x){return '<div><b>'+x[0]+' '+x[1]+'</b>'+x[2]+'</div>';}).join("")+'</div>'
     +'<details><summary>'+(I.moreT||'🧱 كيف تحمي الطبقات الثلاث مياهك؟')+'</summary><div>'+I.more+'</div></details></div>';
 }
@@ -1603,10 +1605,15 @@ function specPatch(p){
   var I=BR_INFO[bidOf(p)]; if(!I) return {};
   var c=capOf(p), hz=isHoriz(p), d=(hz?I.dim.h:I.dim.v)[c], o={}, set=function(k,v){ if(v && !String(p[k]||"").trim()) o[k]=v; };
   Object.keys(I.spec).forEach(function(k){ set(k,I.spec[k]); });
-  if(d){ set("height",d.h+" سم"); if(d.l){ set("length",d.l+" سم"); set("width",d.w+" سم"); } else set("diameter",d.d+" سم"); set("opening",(d.o||I.open)+" سم"); }
+  if(d){ set("height",d.h+" سم"); if(d.l){ set("length",d.l+" سم"); set("width",d.w+" سم"); } else set("diameter",d.d+" سم"); if(d.o||I.open) set("opening",(d.o||I.open)+" سم"); }
   return o;
 }
 function specTargets(bid){ return tanks(true).filter(function(p){ return bidOf(p)===bid && Object.keys(specPatch(p)).length; }); }
+async function autoSpecFill(){
+  if(!isAdmin) return; var n=0;
+  ["thuraya"].forEach(function(bid){ specTargets(bid).forEach(function(p){ n++; updateDoc(doc(db,"products",p.id),Object.assign(specPatch(p),{updatedAt:Date.now()})).catch(function(){}); }); });
+  if(n) toast("📐 أُضيفت أبعاد "+n+" خزان من الثريا");
+}
 async function specFill(bid){
   var L=specTargets(bid), b=brById(bid); if(!L.length){ toast("مواصفات "+b.name+" مكتملة"); return; }
   if(!confirm("إكمال مواصفات "+L.length+" خزان من "+b.name+" من بروشور المصنع؟\n(الطبقات · المادة · الضمان · الأبعاد لكل مقاس)\nالخانات التي كتبتها بنفسك لا تتغير.")) return;
@@ -2330,7 +2337,7 @@ onAuthStateChanged(auth,function(u){ setTimeout(function(){ try{ syncAccBtn(); }
 function startAdmin(){
   if(admUnsub.length) return;
   setTimeout(function(){ ensureStaticOg().then(ensureProductOg).then(function(){ return new Promise(function(r){ setTimeout(r,1500); }); }).then(ensureExtraOg); },7000);
-  setTimeout(applyPriceLists,3000); setTimeout(renameUpper,2000); setTimeout(applyCfg,7000); setTimeout(applyZoneAdds,13000); setTimeout(syncLinked,10000); setTimeout(autoImgs,12000);
+  setTimeout(applyPriceLists,3000); setTimeout(renameUpper,2000); setTimeout(applyCfg,7000); setTimeout(applyZoneAdds,13000); setTimeout(syncLinked,10000); setTimeout(autoImgs,12000); setTimeout(autoSpecFill,15000);
   admUnsub.push(onSnapshot(query(collection(db,"orders"),orderBy("createdAt","desc"),limit(400)),function(snap){
     var prevNew=orders.filter(function(o){return o.status==="new";}).length;
     orders=snap.docs.map(function(d){return d.data();}).filter(isTankOrder);
