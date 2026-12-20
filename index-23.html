@@ -3070,17 +3070,27 @@ function refLookHtml(v){
 }
 window.refLookup=refLookup;
 
-function isSelfRef(r){ var o=orders.find(function(x){return x.id===r.id;}), m=mkById(r.mid); if(!o||!m) return false; var mp=waNum(m.phone).slice(-9); return waNum(o.buyerPhone).slice(-9)===mp || (!!o.buyerPhone2 && waNum(o.buyerPhone2).slice(-9)===mp); }
+function isSelfRef(r){ if(r&&r.selfOk) return false; var o=orders.find(function(x){return x.id===r.id;}), m=mkById(r.mid); if(!o||!m) return false; var mp=waNum(m.phone).slice(-9); return waNum(o.buyerPhone).slice(-9)===mp || (!!o.buyerPhone2 && waNum(o.buyerPhone2).slice(-9)===mp); }
 function mkDue(m){ return refs.filter(function(r){ return r.mid===m.id && refState(r).k==="due" && !isSelfRef(r); }); }
 function refLineHtml(o){
   if(!o.refCode) return "";
   var r=refs.find(function(x){return x.id===o.id;}), m=r?mkById(r.mid):mkByCode(o.refCode);
   if(!m) return '<br><span style="color:var(--muted)">🤝 رابط إحالة غير معروف</span>';
-  if(r && isSelfRef(r)) return '<br><span style="color:var(--bad);font-weight:800">⚠️ إحالة ذاتية (رقم المسوّق نفسه) · لا عمولة</span>';
+  if(r && isSelfRef(r)) return '<br><span style="color:var(--bad);font-weight:800">⚠️ إحالة ذاتية (رقم المسوّق نفسه) · لا عمولة</span>'+(r.status!=="paid"&&!r.voidReason?' <button class="sbtn ok" style="height:26px;padding:0 8px;font-size:0.7rem" data-id="'+esc(o.id)+'" onclick="selfRefOk(this.dataset.id,1)">✓ اعتمد العمولة</button>':'');
+  var selfTag=(r&&r.selfOk)?' <span style="color:var(--muted);font-weight:700;font-size:0.72rem">(إحالة ذاتية معتمدة'+(r.status!=="paid"?' · <a href="#" data-id="'+esc(o.id)+'" onclick="selfRefOk(this.dataset.id,0);return false" style="color:var(--bad)">إلغاء</a>':'')+')</span>':'';
   if(r && r.status==="void") return '<br><span style="color:var(--muted);font-weight:800">🤝 '+esc(m.name)+' · النسبة ملغاة'+(r.voidReason?' ('+esc(r.voidReason)+')':'')+'</span>';
-  return '<br><span style="color:#6B3FA0;font-weight:800">🤝 عن طريق: '+esc(m.name)+(r?' · عمولة '+(r.priceOnRequest&&!numIn(r.commission)?'تُحدد':money(r.commission))+(r.byMk?' (كتبها المسوّق)':''):'')+'</span>'
+  return '<br><span style="color:#6B3FA0;font-weight:800">🤝 عن طريق: '+esc(m.name)+(r?' · عمولة '+(r.priceOnRequest&&!numIn(r.commission)?'تُحدد':money(r.commission))+(r.byMk?' (كتبها المسوّق)':''):'')+'</span>'+selfTag
     +(r&&r.status!=="paid"?' <button class="sbtn" style="height:26px;padding:0 8px;font-size:0.7rem" data-id="'+esc(o.id)+'" onclick="editRefComm(this.dataset.id)">تعديل</button>'+(r.byMk?' <button class="sbtn bad" style="height:26px;padding:0 8px;font-size:0.7rem" data-id="'+esc(o.id)+'" onclick="voidRef(this.dataset.id)">ليس عن طريقه</button>':''):'');
 }
+async function selfRefOk(id,on){
+  var r=refs.find(function(x){return x.id===id;}), o=orders.find(function(x){return x.id===id;}); if(!r) return;
+  if(!confirm(on?"اعتماد عمولة المسوّق في هذا الطلب رغم أنه إحالة ذاتية؟":"إلغاء اعتماد العمولة؟ تعود الإحالة الذاتية بلا عمولة.")) return;
+  var up={selfOk:!!on,selfOkAt:on?Date.now():0}, dl=o&&o.status==="delivered";
+  if(on && r.status==="void" && !r.voidReason && dl) up.status="delivered";
+  if(!on && r.status==="delivered" && dl) up.status="void";
+  try{ await updateDoc(doc(db,"referrals",id),up); toast(on?"✓ اعتُمدت العمولة":"أُلغي الاعتماد"); }catch(e){ toast("تعذر الحفظ"); }
+}
+window.selfRefOk=selfRefOk;
 async function editRefComm(id){
   var r=refs.find(function(x){return x.id===id;}); if(!r) return;
   var v=prompt("عمولة المسوّق لهذا الطلب (ج.س):",String(numIn(r.commission)||"")); if(v===null) return;
