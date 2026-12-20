@@ -1017,8 +1017,9 @@ textarea.inp{height:auto;min-height:84px;padding:11px 13px;resize:vertical;line-
       <h3>🚚 التوصيل والدفع</h3>
       <div class="grid2">
         <div class="fld"><label>سعر التوصيل <small>(فارغ = يُحدد)</small></label><input class="inp" id="mo-fee" inputmode="numeric" oninput="moFeeIn()"></div>
-        <div class="fld"><label>الدفع</label><select class="inp" id="mo-pay"><option value="cod">💵 عند الاستلام</option><option value="bank">🏦 بنكك</option></select></div>
+        <div class="fld"><label>الدفع</label><select class="inp" id="mo-pay" onchange="moPay()"><option value="cod">💵 عند الاستلام</option><option value="bank">🏦 بنكك</option><option value="inst">🗓️ تقسيط (3 دفعات)</option></select></div>
       </div>
+      <div class="fld hidden" id="mo-inst-fld" style="background:#E9F6EF;border-radius:12px;padding:10px"><div style="font-size:0.8rem;line-height:1.8;margin-bottom:6px">🗓️ التقسيط لخزانات النمر الذهبي (500 و750 و1000) داخل ولاية الخرطوم. السعر يصير سعر التقسيط تلقائياً.</div><label>📇 صورة إثبات شخصية الزبون <small>(اختياري — تستطيع إرفاقها الآن)</small></label><input class="inp" id="mo-id" type="file" accept="image/*" onchange="moIdPick(this)" style="padding:9px"><div id="mo-id-prev" style="margin-top:6px"></div></div>
       <div class="fld" id="mo-status-fld"><label>حالة الطلب</label><select class="inp" id="mo-status"><option value="confirmed">✓ مؤكد (اتفقنا)</option><option value="new">🆕 جديد</option></select></div>
       <div class="fld"><label>ملاحظات <small>(اختياري)</small></label><textarea class="inp" id="mo-notes" rows="2"></textarea></div>
     </div>
@@ -3991,20 +3992,41 @@ Object.assign(window,{zKhFree,zFee,zTog,zRecalc,moFeeIn,moCommIn,openDelivery,op
 // ══════════════ الطلب اليدوي ══════════════
 var moItems=[], moContactId="", moEditId="", moCommTouched=false, moCommLocked=false;
 function moCommIn(){ moCommTouched=true; moSum(); }
-function moAutoComm(){ return linesComm(moItems.map(function(it){ return {p:prodById(it.pid)||it.orig,price:it.price,qty:it.qty}; })); }
+function moAutoComm(){ if(moIsInst()) return Math.round(moItems.reduce(function(s,it){return s+numIn(it.price)*Math.max(1,numIn(it.qty)||1);},0)*INST_COMM); return linesComm(moItems.map(function(it){ return {p:prodById(it.pid)||it.orig,price:it.price,qty:it.qty}; })); }
 function moCommVal(t){ var v=document.getElementById("mo-comm").value.trim(); return v===""?moAutoComm():numIn(v); }
 function openMOrder(){
   moEditId=""; moFeeAuto=false; moCommTouched=false; moCommLocked=false; (function(c){ c.value=""; c.disabled=false; })(document.getElementById("mo-comm")); document.getElementById("mo-comm-note").textContent=""; document.getElementById("mo-title").textContent="طلب يدوي"; document.getElementById("mo-intro").classList.remove("hidden"); document.getElementById("mo-status-fld").classList.remove("hidden");
   document.getElementById("mo-save").textContent="💾 حفظ الطلب"; document.getElementById("mo-mk").disabled=false; document.getElementById("mo-cc2").value="+249";
   ["mo-name","mo-phone","mo-phone2","mo-area","mo-landmark","mo-map","mo-fee","mo-notes"].forEach(function(i){ document.getElementById(i).value=""; });
-  document.getElementById("mo-err").textContent=""; document.getElementById("mo-status").value="confirmed"; document.getElementById("mo-pay").value="cod";
+  document.getElementById("mo-err").textContent=""; document.getElementById("mo-status").value="confirmed"; document.getElementById("mo-pay").value="cod"; document.getElementById("mo-pay").disabled=false; moIdData=""; document.getElementById("mo-id").value=""; document.getElementById("mo-id-prev").innerHTML=""; moInstUI();
   document.getElementById("mo-zone").innerHTML=zoneOptions("— اختر المنطقة أو الولاية —",false);
   var ap=mks.filter(function(m){return m.status==="approved";}).sort(function(a,b){return String(a.name).localeCompare(String(b.name),"ar");});
   document.getElementById("mo-mk").innerHTML='<option value="">— بدون مسوّق —</option>'+ap.map(function(m){return '<option value="'+esc(m.id)+'">'+esc(m.name)+' · '+esc(m.city||"")+'</option>';}).join("");
   moContactId=""; moItems=[]; moAddRow(true); moContacts(); openPage("pg-morder");
 }
 function moProducts(){ return sortList(tanks(true),"cap-asc"); }
-function moAddRow(silent){ var p=moProducts()[0]; moItems.push({pid:p?p.id:"",qty:1,price:p?priceOf(p):0}); moRender(); }
+function moIsInst(){ return document.getElementById("mo-pay").value==="inst"; }
+function moUnit(p){ return p?(moIsInst()?(instPrice(p)||priceOf(p)):priceOf(p)):0; }
+function moAddRow(silent){ var L=moProducts(), p=(moIsInst()&&L.filter(function(x){return instPrice(x);})[0])||L[0]; moItems.push({pid:p?p.id:"",qty:1,price:moUnit(p)}); moRender(); }
+var moIdData="";
+function moInstUI(){ document.getElementById("mo-inst-fld").classList.toggle("hidden",!moIsInst()); }
+function moPay(){ moInstUI();
+  if(moIsInst()){ var first=moProducts().filter(function(x){return instPrice(x);})[0];
+    moItems.forEach(function(it){ var p=prodById(it.pid); if(!instPrice(p) && first && moItems.length===1){ it.pid=first.id; p=first; } it.price=moUnit(p); }); }
+  else moItems.forEach(function(it){ var p=prodById(it.pid); if(p) it.price=priceOf(p); });
+  moRender(); }
+async function moIdPick(inp){
+  var f=inp.files&&inp.files[0], pv=document.getElementById("mo-id-prev"); moIdData="";
+  if(!f){ pv.innerHTML=""; return; }
+  pv.innerHTML='<span style="color:var(--muted);font-size:0.8rem">جاري تجهيز الصورة…</span>';
+  try{ var b=await compress(f,1100,0.6), d=await blobToData(b); if(d.length>700000){ b=await compress(f,800,0.5); d=await blobToData(b); }
+    if(d.length>850000||!/^data:image\//.test(d)){ pv.innerHTML='<span style="color:var(--bad);font-size:0.8rem">الصورة كبيرة جداً، صوّرها من جديد</span>'; return; }
+    moIdData=d; pv.innerHTML='<img src="'+d+'" style="max-width:160px;max-height:110px;border-radius:10px;border:1px solid var(--line)"> <span style="color:var(--ok);font-weight:800;font-size:0.82rem">✓ جاهزة</span>';
+  }catch(e){ pv.innerHTML='<span style="color:var(--bad);font-size:0.8rem">تعذر قراءة الصورة</span>'; } }
+function moInstErr(){ if(!moIsInst()) return "";
+  if(moItems.some(function(it){ return !instPrice(prodById(it.pid)); })) return "التقسيط متاح فقط لخزانات النمر الذهبي 500 و750 و1000 لتر";
+  if(isStateZ(zoneByName(document.getElementById("mo-zone").value))) return "التقسيط داخل ولاية الخرطوم فقط";
+  return ""; }
 function moRender(){
   var list=moProducts().slice(); moItems.forEach(function(it){ if(it.orig && !list.some(function(p){return p.id===it.pid;})) list.push(it.orig); });
   document.getElementById("mo-items").innerHTML=moItems.map(function(it,i){
@@ -4018,14 +4040,14 @@ function moRender(){
 }
 function moSet(i,k,v){
   var it=moItems[Number(i)]; if(!it) return;
-  if(k==="pid"){ it.pid=v; var p=prodById(v); it.price=p?priceOf(p):0; moRender(); return; }
+  if(k==="pid"){ it.pid=v; var p=prodById(v); it.price=moUnit(p); moRender(); return; }
   it[k]=numIn(v); moSum();
 }
 function moDel(i){ moItems.splice(Number(i),1); moRender(); }
 var moFeeAuto=false;
 function moFeeIn(){ moFeeAuto=false; moSum(); }
 function moZone(){ var z=zoneByName(document.getElementById("mo-zone").value), f=document.getElementById("mo-fee");
-  if(isStateZ(z)){ moFeeAuto=true; document.getElementById("mo-pay").value="bank"; } else { moFeeAuto=false; if(z && z.fee!==null && z.fee!==undefined && z.fee!=="" && !f.value) f.value=Number(z.fee); }
+  if(isStateZ(z)){ moFeeAuto=true; if(!moIsInst()) document.getElementById("mo-pay").value="bank"; } else { moFeeAuto=false; if(z && z.fee!==null && z.fee!==undefined && z.fee!=="" && !f.value) f.value=Number(z.fee); }
   moSum(); }
 function moTotals(){
   var sub=moItems.reduce(function(s,it){return s+numIn(it.price)*Math.max(1,numIn(it.qty)||1);},0);
@@ -4040,7 +4062,10 @@ function moSum(){
   document.getElementById("mo-sum").innerHTML='<div class="sum-row"><span>الخزانات</span><b class="num">'+money(t.sub)+'</b></div>'
     +'<div class="sum-row"><span>التوصيل</span>'+(t.fee===null?'<span style="color:var(--gold);font-weight:800">يُحدد</span>':t.fee?'<b class="num">'+money(t.fee)+'</b>':'<span class="free">مجاني</span>')+'</div>'
     +'<div class="sum-row t"><span>الإجمالي</span><span class="num">'+money(t.sub+(t.fee||0))+'</span></div>'
-    +(m?'<div style="color:#6B3FA0;font-weight:800;font-size:0.84rem;margin-top:6px">🤝 عمولة '+esc(m.name)+': '+money(moCommVal(t))+' (تُستحق بعد التسليم)</div>':'');
+    +(moIsInst()?(function(){ var er=moInstErr(); if(er) return '<div style="color:var(--bad);font-weight:800;font-size:0.84rem;margin-top:6px">⚠️ '+er+'</div>';
+      var A=instAmts(t.sub), lbl=["عند الاستلام","بعد 30 يوماً","بعد 60 يوماً"];
+      return '<div style="background:#E9F6EF;border-radius:10px;padding:8px 10px;margin-top:8px;font-size:0.84rem">🗓️ <b>الدفعات</b>'+A.map(function(a,i){ return '<div class="sum-row"><span>الدفعة '+(i+1)+' · '+lbl[i]+(i===0&&t.fee?' + التوصيل':'')+'</span><b class="num">'+money(a+(i===0?(t.fee||0):0))+'</b></div>'; }).join("")+'</div>'; })():'')
+    +(m?'<div style="color:#6B3FA0;font-weight:800;font-size:0.84rem;margin-top:6px">🤝 عمولة '+esc(m.name)+': '+money(moCommVal(t))+(moIsInst()?' (تُقسَّم على '+INST_N+' دفعات، كل جزء بعد استلام دفعته)':' (تُستحق بعد التسليم)')+'</div>':'');
 }
 function splitPhone(full){ full=String(full||""); var cc=["+249","+966","+971","+20"].filter(function(c){return full.indexOf(c)===0;})[0]; return cc?[cc,full.slice(cc.length)]:["+249",waNum(full).replace(/^249/,"")]; }
 function editOrder(id){
@@ -4054,7 +4079,7 @@ function editOrder(id){
   if(o.buyerPhone2){ var p2=splitPhone(o.buyerPhone2); set("mo-cc2",p2[0]); set("mo-phone2",p2[1]); }
   var zs=document.getElementById("mo-zone"); if(o.city && !(zones||[]).some(function(z){return z.name===o.city;})) zs.insertAdjacentHTML("beforeend",'<option value="'+esc(o.city)+'">'+esc(o.city)+'</option>');
   set("mo-name",o.buyerName); set("mo-zone",o.city||""); set("mo-area",o.area); set("mo-landmark",o.landmark); set("mo-map",o.mapUrl); set("mo-notes",o.notes);
-  set("mo-fee",o.deliveryState==="later"?"":numIn(o.deliveryFee)); set("mo-pay",o.payment==="bank"?"bank":"cod");
+  set("mo-fee",o.deliveryState==="later"?"":numIn(o.deliveryFee)); set("mo-pay",o.payment==="inst"?"inst":o.payment==="bank"?"bank":"cod"); if(o.payment==="inst") document.getElementById("mo-pay").disabled=true; moInstUI();
   var r=refs.find(function(x){return x.id===id;}), mk=document.getElementById("mo-mk");
   if(r){ var cm=document.getElementById("mo-comm"), cn=document.getElementById("mo-comm-note");
     cm.value=numIn(r.commission); moCommTouched=!!(r.byMk||r.commissionEditedAt||numIn(r.commission)!==Math.round(numIn(r.subtotal)*REF_RATE));
@@ -4070,6 +4095,8 @@ async function moUpdate(order,m,t,items){
   var now=Date.now();
   var up={buyerName:order.buyerName,buyerPhone:order.buyerPhone,buyerPhone2:order.buyerPhone2,city:order.city,area:order.area,landmark:order.landmark,mapUrl:order.mapUrl,notes:order.notes,buyerAddress:order.buyerAddress,
     payment:order.payment,items:items,subtotal:t.sub,deliveryFee:order.deliveryFee,deliveryState:order.deliveryState,total:order.total,priceOnRequest:false,editedAt:now};
+  if(o.payment==="inst" && o.inst){ if((o.inst.parts||[]).some(function(x){return x.paidAt;})){ if(t.sub!==numIn(o.inst.total)){ e.textContent="سُجّلت دفعة من هذا القسط، فلا يُغيَّر المبلغ"; return; } }
+    else up.inst=Object.assign({},o.inst,{total:t.sub,parts:instAmts(t.sub).map(function(a){return {amt:a,paidAt:0};})}); }
   var r=refs.find(function(x){return x.id===id;});
   btn.disabled=true; btn.textContent="جاري الحفظ…";
   try{
@@ -4081,7 +4108,7 @@ async function moUpdate(order,m,t,items){
       await setDoc(doc(db,"referrals",id),rd0);
     }else if(r && r.status!=="paid" && r.status!=="void"){
       var ru={subtotal:t.sub,items:items.map(function(i){return {name:i.name,qty:i.qty};})};
-      var cv1=moCommVal(t); if(cv1!==numIn(r.commission)){ ru.commission=cv1; if(moCommTouched) ru.commissionEditedAt=now; }
+      var cv1=moCommVal(t); if(o.payment==="inst"){ if(cv1!==numIn(r.instComm)){ ru.instComm=cv1; ru.commission=instPart(cv1); if(moCommTouched) ru.commissionEditedAt=now; } } else if(cv1!==numIn(r.commission)){ ru.commission=cv1; if(moCommTouched) ru.commissionEditedAt=now; }
       if(r.byMk && order.buyerName) ru.cust=order.buyerName; else if(!r.byMk) Object.assign(ru,custTag(order.buyerName,order.buyerPhone,order.city));
       await updateDoc(doc(db,"referrals",id),ru);
     }
@@ -4124,6 +4151,8 @@ async function moSave(){
   if(!rows.length){ e.textContent="اختر خزاناً واحداً على الأقل"; return; }
   if(rows.some(function(it){return !numIn(it.price);})){ e.textContent="اكتب سعر كل خزان"; return; }
   if(map && !/^https?:\/\//i.test(map)) map="";
+  var ie=moEditId?"":moInstErr(); if(ie){ e.textContent=ie; return; }
+  if(moEditId && document.getElementById("mo-pay").value==="inst" && !((orders.find(function(x){return x.id===moEditId;})||{}).inst)){ e.textContent="لا يُحوَّل طلب نقدي إلى تقسيط بالتعديل. ألغِ الطلب وسجّله من جديد بالتقسيط."; return; }
   var items=rows.map(function(it){ var p=prodById(it.pid)||it.orig; return {productId:p.id,name:prodById(it.pid)?fullName(p):p.name,price:numIn(it.price),qty:Math.max(1,numIn(it.qty)||1),capacity:capOf(p)||0,priceOnRequest:false,sellerId:p.sellerId||storeId||"",sellerName:storeName}; });
   var t=moTotals(), st=document.getElementById("mo-status").value, mid=document.getElementById("mo-mk").value, m=mid?mkById(mid):null;
   var id=newOrderId(), now=Date.now();
@@ -4131,23 +4160,28 @@ async function moSave(){
     buyerName:name,buyerPhone:phone,buyerPhone2:phone2,city:zone,area:area,landmark:landmark,mapUrl:map,notes:g("mo-notes"),buyerAddress:[zone,area,landmark].filter(Boolean).join(" - "),
     payment:document.getElementById("mo-pay").value,items:items,subtotal:t.sub,deliveryFee:t.fee||0,deliveryState:t.fee===null?"later":(t.fee?"fee":"free"),total:t.sub+(t.fee||0),priceOnRequest:false};
   if(m) order.refCode=m.code;
+  if(!moEditId && order.payment==="inst"){ var A=instAmts(t.sub); order.shipKind="city";
+    order.inst={n:INST_N,total:t.sub,cash:rows.reduce(function(s,it){ var p=prodById(it.pid); return s+(p?priceOf(p):numIn(it.price))*Math.max(1,numIn(it.qty)||1); },0),parts:A.map(function(a){return {amt:a,paidAt:0};}),cheques:false,terms:INST_TERMS_V,idDoc:moIdData?"ID-"+id:"",agreedAt:now,manual:true};
+    items.forEach(function(i){ var p=prodById(i.productId); if(p) i.cashPrice=priceOf(p); }); }
   if(moEditId){ e.textContent=""; await moUpdate(order,m,t,items); return; }
   e.textContent=""; btn.disabled=true; btn.textContent="جاري الحفظ…";
   try{
     await setDoc(doc(db,"orders",id),order);
+    var idFail=false; if(order.inst && moIdData){ try{ await setDoc(doc(db,"instDocs","ID-"+id),{id:"ID-"+id,orderId:id,img:moIdData,at:now}); }catch(x){ idFail=true; } }
     if(m){
-      var cv=moCommVal(t), rd={id:id,code:m.code,mid:m.id,subtotal:t.sub,commission:cv,items:items.map(function(i){return {name:i.name,qty:i.qty};}),priceOnRequest:false,status:"pending",orderStatus:st,manual:true,contactId:moContactId||"",createdAt:now}; Object.assign(rd,custTag(name,phone,zone));
+      var isI=order.payment==="inst", cv=moCommVal(t), rd={id:id,code:m.code,mid:m.id,subtotal:t.sub,commission:isI?instPart(cv):cv,items:items.map(function(i){return {name:i.name,qty:i.qty};}),priceOnRequest:false,status:"pending",orderStatus:st,manual:true,contactId:moContactId||"",createdAt:now}; Object.assign(rd,custTag(name,phone,zone));
+      if(isI){ rd.instComm=cv; rd.instN=INST_N; }
       if(cv!==moAutoComm()) rd.commissionEditedAt=now;
       await setDoc(doc(db,"referrals",id),rd);
       pushMk(rd.mid,"🆕 طلب جديد لزبونك",(rd.cust||"زبون")+(rd.zone?" · "+rd.zone:"")+" · طلب "+id);
       if(moContactId) updateDoc(doc(db,"refContacts",moContactId),{orderId:id}).catch(function(){});
     }
     ordFilter="active"; history.back();
-    setTimeout(function(){ toast("✓ تم حفظ الطلب "+id+(m?" · منسوب لـ "+m.name:"")); },250);
+    setTimeout(function(){ toast("✓ تم حفظ الطلب "+id+(order.inst?" · بالتقسيط":"")+(m?" · منسوب لـ "+m.name:"")+(idFail?" · ⚠️ لم تُحفظ صورة الإثبات":"")); },250);
   }catch(err){ e.textContent="تعذر الحفظ. تأكد أنك داخل حساب المالك ومن نشر القواعد الجديدة."; }
   btn.disabled=false; btn.textContent="💾 حفظ الطلب";
 }
-Object.assign(window,{openMOrder,moAddRow,moSet,moDel,moZone,moSum,moPickContact,moSave});
+Object.assign(window,{openMOrder,moAddRow,moSet,moDel,moZone,moSum,moPickContact,moSave,moPay,moIdPick});
 Object.assign(window,{openJoin,submitJoin,openMLogin,mLogin,mLogout,mkShareProduct,mkShareMain,mkCopy,copyText,editRefComm,approveMk,setMkStatus,payMk});
 
 Object.assign(window,{openOwner,togglePw,ownerLogin,ownerLogout,adminExit,setAdmTab,setOrdFilter,setOrderStatus,cancelOrder,waCustomer,openPForm,pfRemoveImg,pfUpload,pfSave,pfDelete,zEdit,zAdd,zDel,zSave,sSave,testNotify,rvUpload,rvSave,rvDel,waQuote,quoteDone});
