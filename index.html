@@ -1314,7 +1314,7 @@ function imgsOf(p){ var a=(p.images&&p.images.length)?p.images.slice():[]; if(!a
 var mkNotice=null, mkRankDoc=null;
 function mkMonKey(t){ var d=new Date(t||Date.now()); return d.getFullYear()+"-"+(d.getMonth()+1); }
 function mkMyRankHtml(){
-  if(!meMk||!mkRankDoc||mkRankDoc.mon!==mkMonKey()) return "";
+  if(!meMk||meMk.noRank||!mkRankDoc||mkRankDoc.mon!==mkMonKey()) return "";
   var x=(mkRankDoc.r||{})[meMk.id], tot=mkRankDoc.total||0;
   var medal=x?(["🥇","🥈","🥉"][x.k-1]||"🏆"):"🏁";
   return '<div class="card" style="background:linear-gradient(135deg,#FFF7E0,#FFFDF6);border:1.5px solid #EED9A6;display:flex;align-items:center;gap:12px"><div style="font-size:2rem">'+medal+'</div><div>'
@@ -3105,7 +3105,7 @@ async function syncRefStatus(orderId,s){
 var rkPer="month", rkBy="del", rkPubSig="";
 function mkPeriod(per){ var n=new Date(), m0=new Date(n.getFullYear(),n.getMonth(),1).getTime(), p0=new Date(n.getFullYear(),n.getMonth()-1,1).getTime(); return per==="month"?[m0,Infinity]:per==="prev"?[p0,m0]:[0,Infinity]; }
 function mkRankRows(per,by){
-  var P=mkPeriod(per), act=mks.filter(function(m){return m.status==="approved"||m.status==="suspended";});
+  var P=mkPeriod(per), act=mks.filter(function(m){return (m.status==="approved"||m.status==="suspended") && !m.noRank;});
   var inP=function(t){ return (t||0)>=P[0] && (t||0)<P[1]; };
   var rows=act.map(function(m){
     var R=refs.filter(function(r){return r.mid===m.id && r.status!=="void" && !isSelfRef(r);});
@@ -3162,9 +3162,9 @@ function admMarketers(){
   h+='<h3 style="font-weight:900;margin:18px 0 8px">💸 جاهز للصرف ('+ready.length+')</h3>'+(ready.length?ready.map(function(x){ return '<div class="ord '+(isPayReq(x.m)?'s-new':'s-confirmed')+'"><div class="oh"><b>'+esc(x.m.name)+(isPayReq(x.m)?' <span class="st st-new">🙋 طلب الصرف · '+esc(fmtDate(x.m.payoutRequestAt))+'</span>':'')+'</b><b class="num" style="color:var(--ok)">'+money(x.amount)+'</b></div><div class="od">🏦 بنكك: <b dir="ltr">'+esc(x.m.bank)+'</b>'+(x.m.bankName?' · '+esc(x.m.bankName):'')+'<br>'+x.refs.length+' طلب مستحق</div><div class="oa"><button class="sbtn ok" data-id="'+esc(x.m.id)+'" onclick="openPay(this.dataset.id)">✓ تم الدفع</button><button class="sbtn" onclick="copyText(\''+esc(x.m.bank)+'\')">📋 نسخ رقم الحساب</button></div></div>'; }).join(""):'<div style="color:var(--muted);font-size:0.86rem">لا توجد عمولات مستحقة حالياً</div>')+paysH
     +(below.length?'<div style="color:var(--muted);font-size:0.78rem;margin-top:6px">'+below.length+' مسوّق لديهم مستحقات أقل من الحد الأدنى (تُرحَّل)</div>':'');
   var ranked=act.map(function(m){return {m:m,s:st(m)};}).sort(function(a,b){return b.s.monthSales-a.s.monthSales||b.s.orders-a.s.orders;});
-  h+='<h3 style="font-weight:900;margin:18px 0 8px">👥 كل المسوّقين ('+act.length+')</h3>'+(ranked.length?ranked.map(function(x,i){ var m=x.m, s=x.s, medal=["🥇","🥈","🥉"][i]||""; return '<div class="ord '+(m.status==="suspended"?'s-cancelled':'s-delivered')+'"><div class="oh"><b>'+medal+' '+esc(m.name)+'</b><span class="st '+(m.status==="suspended"?'st-cancelled':'st-delivered')+'">'+(m.status==="suspended"?'موقوف':'نشط')+'</span></div>'
+  h+='<h3 style="font-weight:900;margin:18px 0 8px">👥 كل المسوّقين ('+act.length+')</h3>'+(ranked.length?ranked.map(function(x,i){ var m=x.m, s=x.s, medal=m.noRank?"":(["🥇","🥈","🥉"][ranked.filter(function(y){return !y.m.noRank;}).indexOf(x)]||""); return '<div class="ord '+(m.status==="suspended"?'s-cancelled':'s-delivered')+'"><div class="oh"><b>'+medal+' '+esc(m.name)+'</b><span class="st '+(m.status==="suspended"?'st-cancelled':'st-delivered')+'">'+(m.status==="suspended"?'موقوف':'نشط')+'</span></div>'+(m.noRank?'<div style="font-size:0.76rem;color:var(--muted);margin-top:-2px">🙈 مخفي من ترتيب المسوّقين</div>':'')
       +'<div class="od">🔖 المرجع: <b dir="ltr">'+esc(m.code||"")+'</b><br>📍 '+esc(m.city||"")+' · 👁 '+s.clicks+' زيارة · 💬 '+s.contacts+' تواصل · 🧾 '+s.orders+' طلب ('+s.month+' هذا الشهر)<br>💧 مبيعات الشهر: <b>'+money(s.monthSales)+'</b><br>💰 العمولات: '+money(s.comm)+' · صُرف: '+money(s.paid)+'</div>'
-      +'<div class="oa"><a class="sbtn wa" href="https://wa.me/'+waNum(m.phone)+'" target="_blank">💬 واتساب</a>'+(m.status==="suspended"?'<button class="sbtn ok" data-id="'+esc(m.id)+'" onclick="setMkStatus(this.dataset.id,\'approved\')">تفعيل</button>':'<button class="sbtn bad" data-id="'+esc(m.id)+'" onclick="setMkStatus(this.dataset.id,\'suspended\')">إيقاف</button>')+'</div></div>'; }).join(""):'<div style="color:var(--muted);font-size:0.86rem">لا يوجد مسوّقون معتمدون بعد</div>');
+      +'<div class="oa"><a class="sbtn wa" href="https://wa.me/'+waNum(m.phone)+'" target="_blank">💬 واتساب</a>'+(m.status==="suspended"?'<button class="sbtn ok" data-id="'+esc(m.id)+'" onclick="setMkStatus(this.dataset.id,\'approved\')">تفعيل</button>':'<button class="sbtn bad" data-id="'+esc(m.id)+'" onclick="setMkStatus(this.dataset.id,\'suspended\')">إيقاف</button>')+'<button class="sbtn" data-id="'+esc(m.id)+'" onclick="mkNoRank(this.dataset.id)">'+(m.noRank?'👁 أظهره في الترتيب':'🙈 إخفاء من الترتيب')+'</button></div></div>'; }).join(""):'<div style="color:var(--muted);font-size:0.86rem">لا يوجد مسوّقون معتمدون بعد</div>');
   return h;
 }
 function approveMk(id){
@@ -3173,6 +3173,12 @@ function approveMk(id){
   var w=window.open("https://wa.me/"+waNum(m.phone)+"?text="+encodeURIComponent(msg),"_blank");
   updateDoc(doc(db,"marketers",id),{status:"approved",approvedAt:Date.now()}).then(function(){ toast("✓ تم اعتماد المسوّق"); }).catch(function(){ toast("تعذر الاعتماد، تأكد من نشر القواعد"); });
 }
+async function mkNoRank(id){
+  var m=mkById(id); if(!m) return; var on=!m.noRank;
+  if(!confirm(on?"إخفاء «"+m.name+"» من ترتيب المسوّقين؟ لا يظهر للآخرين ولا يأخذ مركزاً، وعمولاته كما هي.":"إظهار «"+m.name+"» في ترتيب المسوّقين؟")) return;
+  try{ await updateDoc(doc(db,"marketers",id),{noRank:on}); toast(on?"✓ أُخفي من الترتيب":"✓ ظهر في الترتيب"); }catch(e){ toast("تعذر التحديث"); }
+}
+window.mkNoRank=mkNoRank;
 async function setMkStatus(id,s){
   if(s==="rejected"&&!confirm("رفض طلب هذا المسوّق؟")) return;
   if(s==="suspended"&&!confirm("إيقاف هذا المسوّق؟ لن تُصرف له عمولات حتى تعيد تفعيله.")) return;
